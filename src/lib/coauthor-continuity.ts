@@ -25,11 +25,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { geminiGenerate } from "./ai";
 import { lexicalToText } from "./chunking";
+import { validateContinuityCandidates } from "./continuity-validation";
 
 const CHECKIN_COOLDOWN_MS = 3 * 60 * 1000; // never post two continuity check-ins within 3 minutes
 const MAX_ISSUES_CONSIDERED = 8;
-const MAX_ISSUES_PER_MESSAGE = 3;
-const MAX_CHAPTERS_IN_CONTEXT = 3;
+const MAX_ISSUES_PER_MESSAGE = 1;
+const MAX_CHAPTERS_IN_CONTEXT = 8;
 const MAX_CHAPTER_CHARS = 60_000;
 
 export const CONTINUITY_MESSAGE_TYPE = "continuity";
@@ -107,6 +108,18 @@ export async function recordContinuityNote(
 ): Promise<void> {
   const text = content?.trim();
   if (!text) return;
+  const { data: existing, error: lookupError } = await supabase
+    .from("coauthor_continuity_notes")
+    .select("content")
+    .eq("project_id", projectId)
+    .eq("content", text.slice(0, 4000))
+    .in("status", ["open", "dismissed", "resolved"])
+    .limit(1);
+  if (lookupError) {
+    console.warn("[coauthor-continuity] Could not check note memory:", lookupError.message);
+    return;
+  }
+  if (existing?.length) return;
   const { error } = await supabase.from("coauthor_continuity_notes").insert({
     project_id: projectId,
     chapter_id: chapterId,
@@ -185,18 +198,43 @@ export async function runContinuityCheckIn(
   const notes = (noteData ?? []) as NoteRow[];
   if (notes.length === 0) return null;
 
-  // 4. Load the current text of the chapters involved, so fixed issues are dropped.
-  const chapterIds = [
-    ...new Set(notes.map((n) => n.chapter_id).filter((id): id is string => Boolean(id))),
-  ].slice(0, MAX_CHAPTERS_IN_CONTEXT);
-
-  const { data: chapters } = chapterIds.length
-    ? await supabase
-        .from("chapters")
-        .select("id, title, position, content")
-        .eq("project_id", projectId)
-        .in("id", chapterIds)
-    : { data: [] as Array<{ id: string; title: string; position: number; content: unknown }> };
+  // Include chapters cited by a note and adjacent scenes, not only the chapter
+  // where the problem was detected. Cross-chapter claims need both sides.
+  const { data: chapterIndex, error: chapterIndexError } = await supabase
+    .from("chapters").select("id, title, position").eq("project_id", projectId)
+    .order("position", { ascending: true });
+  if (chapterIndexError) return null;
+  const index = chapterIndex ?? [];
+  const requestedIds = new Set(
+    notes.map(n => n.chapter_id).filter((id): id is string => Boolean(id)),
+  );
+  for (const note of notes) {
+    for (const match of note.content.matchAll(/\b(?:chapters?|ch\.?)\s*(\d+)(?:\s*(?:and|&|,|to|[-–])\s*(\d+))?/gi)) {
+      for (const number of [match[1], match[2]].filter(Boolean)) {
+        const chapter = index.find(c => c.position === Number(number) - 1);
+        if (chapter) requestedIds.add(chapter.id);
+      }
+    }
+    for (const chapter of index) {
+      if (chapter.title?.trim().length >= 4 &&
+          note.content.toLowerCase().includes(chapter.title.toLowerCase())) requestedIds.add(chapter.id);
+    }
+  }
+  // Cited evidence takes precedence over neighboring context.
+  const primaryIds = [...requestedIds];
+  for (const id of primaryIds) {
+    const chapter = index.find(c => c.id === id);
+    if (!chapter) continue;
+    for (const neighbor of index.filter(c => Math.abs(c.position - chapter.position) === 1)) {
+      requestedIds.add(neighbor.id);
+    }
+  }
+  const chapterIds = [...requestedIds].slice(0, MAX_CHAPTERS_IN_CONTEXT);
+  const { data: chapters, error: chaptersError } = chapterIds.length
+    ? await supabase.from("chapters").select("id, title, position, content")
+        .eq("project_id", projectId).in("id", chapterIds)
+    : { data: [], error: null };
+  if (chaptersError) return null;
 
   const chapterLabel = new Map<string, string>();
   const chapterBlocks = (chapters ?? [])
@@ -210,48 +248,90 @@ export async function runContinuityCheckIn(
     .join("\n\n");
 
   const noteKeys = new Map<string, string>(); // key -> note id
-  const issueLines = notes.map((n, i) => {
+  const reviewableNotes = notes.filter(n => n.chapter_id && chapterLabel.has(n.chapter_id));
+  if (reviewableNotes.length === 0) return null;
+  const issueLines = reviewableNotes.map((n, i) => {
     const key = `N${i + 1}`;
-    noteKeys.set(key, n.id);
+    if (n.chapter_id && chapterLabel.has(n.chapter_id)) noteKeys.set(key, n.id);
     const where = n.chapter_id ? chapterLabel.get(n.chapter_id) ?? "an earlier chapter" : "the manuscript";
     return `[${key}] (${where}) ${n.content}`;
   });
 
   // Issues already raised in a message that is still in the chat. Extraction can record
   // the same problem more than once; those copies must not become a new message.
-  const { data: raisedData } = await supabase
+  const { data: raisedData, error: raisedError } = await supabase
     .from("coauthor_continuity_notes")
-    .select("content, surfaced_message_id, updated_at")
+    .select("id, content, surfaced_message_id, updated_at")
     .eq("project_id", projectId)
     .eq("status", "open")
     .not("surfaced_message_id", "is", null)
     .order("updated_at", { ascending: false })
     .limit(MAX_ISSUES_CONSIDERED);
-  const raised = (raisedData ?? []) as Array<{ content: string; surfaced_message_id: string }>;
+  if (raisedError) return null;
+  const raised = (raisedData ?? []) as Array<{ id: string; content: string; surfaced_message_id: string }>;
   const latestRaisedMessageId = raised[0]?.surfaced_message_id ?? null;
-  const raisedBlock = raised.length
-    ? `ALREADY RAISED (you already told the writer about these, the message is still in the chat):\n${raised.map((r, i) => `[R${i + 1}] ${r.content.slice(0, 600)}`).join("\n")}\n\n`
-    : "";
-
   const personality = coauthorPersonality?.trim()
     || "Warm, honest, and sharp. Supportive but real.";
 
-  const prompt = `While reading the writer's manuscript earlier, you noted these possible continuity problems:
-${issueLines.join("\n")}
+  const { data: handled, error: handledError } = await supabase
+    .from("coauthor_continuity_notes")
+    .select("id, content")
+    .eq("project_id", projectId)
+    .in("status", ["dismissed", "resolved"])
+    .order("updated_at", { ascending: false })
+    .limit(100);
+  if (handledError) return null;
 
-${raisedBlock}${chapterBlocks ? `${chapterBlocks}\n\n` : ""}TASK
-1. For every [N…] issue, check the CURRENT TEXT above. If the writer has already fixed it, or the text now explains it, list its key in "fixed".
-2. If an [N…] issue is the same problem as one under ALREADY RAISED (for example the same character's age or the same object described two ways), list its key in "already_raised". Never mention those again.
-3. From the remaining issues that are still real, choose at most ${MAX_ISSUES_PER_MESSAGE}, the most important first, and list their keys in "mention". If several [N…] issues describe the same problem, put one in "mention" and the rest in "same_as_mentioned".
-4. Write "message": ONE message to the writer, as if you just looked up from their pages. It must read as one coherent thought from a co-author, not a list of separate remarks:
-   - Lead with the single most important issue and point to the exact moments that clash.
-   - If you mention others, weave them in naturally ("and while I was there...") instead of starting fresh topics.
-   - End with exactly ONE question, so the writer has one clear thing to answer. Do not ask several questions.
-   - If more issues remain beyond the ones you mention, do not describe them. You can say there are a couple of smaller things for later.
-   - 2 to 4 sentences. Plain, warm, conversational. No bullet points, no headings, no em-dashes. Do not start with "I". No greeting like "Hey!".
-5. If nothing new is still real, return an empty "mention" list and an empty "message".
+  // Adjudicate before the conversational model sees any candidate. Message-writing
+  // instructions cannot override a rejected, duplicate, or unsupported finding.
+  const verdicts = await validateContinuityCandidates(
+    reviewableNotes.map(n => ({ id: n.id, content: n.content })),
+    chapterBlocks,
+    [
+      ...(handled ?? []).map(n => ({ id: n.id, content: n.content, status: "handled" as const })),
+      ...raised.map(n => ({ id: n.id, content: n.content, status: "raised" as const })),
+    ],
+  );
+  const validIds = new Set(verdicts.filter(v => v.verdict === "valid").map(v => v.id));
+  const retireIds = verdicts.filter(v => v.verdict === "reject" ||
+    (v.verdict === "duplicate" && (handled ?? []).some(n => n.id === v.duplicateId))).map(v => v.id);
+  if (retireIds.length) {
+    await supabase.from("coauthor_continuity_notes")
+      .update({ status: "dismissed", updated_at: new Date().toISOString() })
+      .eq("project_id", projectId).in("id", retireIds).eq("status", "open");
+  }
+  // Link copies to the particular message that raised their underlying issue.
+  for (const verdict of verdicts.filter(v => v.verdict === "duplicate")) {
+    const original = raised.find(n => n.id === verdict.duplicateId);
+    if (!original) continue;
+    await supabase.from("coauthor_continuity_notes")
+      .update({ surfaced_message_id: original.surfaced_message_id, updated_at: new Date().toISOString() })
+      .eq("project_id", projectId).eq("id", verdict.id).is("surfaced_message_id", null);
+  }
+  for (const [key, id] of noteKeys) {
+    if (!validIds.has(id)) noteKeys.delete(key);
+  }
+  const validatedIssueLines = issueLines.filter((_, i) => noteKeys.has(`N${i + 1}`));
+  if (!validatedIssueLines.length) return null;
 
-Return JSON only: {"fixed": [], "already_raised": [], "mention": ["N1"], "same_as_mentioned": [], "message": "..."}`;
+  // The second pass writes a message about approved evidence only. It does not
+  // run another stricter audit that could silently discard useful findings.
+  const evidenceLines = [...noteKeys].map(([key, id]) => {
+    const verdict = verdicts.find(v => v.id === id);
+    const note = reviewableNotes.find(n => n.id === id);
+    return `[${key}] ${note?.content}\nVerified evidence: ${JSON.stringify(verdict?.evidence ?? [])}`;
+  });
+  const prompt = `These narrative continuity findings have already passed evidence validation
+and comparison with previously handled issues:
+${evidenceLines.join("\n\n")}
+
+Choose the single most important finding. Write a concise, natural co-author message
+identifying its two conflicting moments and asking ONE question about whether it is intentional.
+Use only the verified finding and its evidence. Do not add another issue, demand explanations
+for normal developments, offer pacing advice, or turn it into a factual-attribute review.
+Respect chronology: a knowledge or causal contradiction need not occur at the same instant.
+Use 2 to 3 sentences, no bullets, headings, greeting or em-dashes.
+Return JSON only: {"mention":["the selected N key"],"message":"your message"}`;
 
   const systemPrompt = `Your name is ${coauthorName}. You are the writer's co-author, reading along beside them.
 Your personality: ${personality}

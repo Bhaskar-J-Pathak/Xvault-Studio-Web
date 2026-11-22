@@ -7,23 +7,22 @@ change a user's plan or unlock subscription features.
 
 Create these as **one-time USD products in Dodo live mode**:
 
-| Live environment variable | Price | Credits |
+| Environment variable | Price | Credits |
 |---|---:|---:|
-| `DODO_PRODUCT_CREDITS_100_LIVE` | $5 | 100 |
-| `DODO_PRODUCT_CREDITS_200_LIVE` | $10 | 200 |
-| `DODO_PRODUCT_CREDITS_400_LIVE` | $15 | 400 |
-| `DODO_PRODUCT_CREDITS_600_LIVE` | $20 | 600 |
-| `DODO_PRODUCT_CREDITS_1750_LIVE` | $50 | 1,750 |
-| `DODO_PRODUCT_CREDITS_4000_LIVE` | $100 | 4,000 |
+| `DODO_PRODUCT_CREDITS_100` | $5 | 100 |
+| `DODO_PRODUCT_CREDITS_200` | $10 | 200 |
+| `DODO_PRODUCT_CREDITS_400` | $15 | 400 |
+| `DODO_PRODUCT_CREDITS_600` | $20 | 600 |
+| `DODO_PRODUCT_CREDITS_1750` | $50 | 1,750 |
+| `DODO_PRODUCT_CREDITS_4000` | $100 | 4,000 |
 
 The checkout route retrieves each Dodo product before creating an order and
 requires the product to be one-time, USD, and exactly the price listed above.
 A mismatched product fails closed with a 503 and cannot take payment.
 
-Local test mode remains backward compatible with the existing unsuffixed
-`DODO_PRODUCT_CREDITS_*` variables. New test setups may use
-`DODO_PRODUCT_CREDITS_*_TEST`. Live mode never falls back to either test
-name.
+Live mode uses the unsuffixed `DODO_PRODUCT_CREDITS_*` variables. Test mode
+prefers `DODO_PRODUCT_CREDITS_*_TEST`; local setups that already use the
+unsuffixed variables remain supported as a backward-compatible test fallback.
 
 ## Required production environment
 
@@ -33,12 +32,12 @@ Set all of these in the production deployment environment:
 DODO_PAYMENTS_ENVIRONMENT=live_mode
 DODO_API_KEY_LIVE=...
 DODO_PAYMENTS_WEBHOOK_SECRET_LIVE=...
-DODO_PRODUCT_CREDITS_100_LIVE=...
-DODO_PRODUCT_CREDITS_200_LIVE=...
-DODO_PRODUCT_CREDITS_400_LIVE=...
-DODO_PRODUCT_CREDITS_600_LIVE=...
-DODO_PRODUCT_CREDITS_1750_LIVE=...
-DODO_PRODUCT_CREDITS_4000_LIVE=...
+DODO_PRODUCT_CREDITS_100=...
+DODO_PRODUCT_CREDITS_200=...
+DODO_PRODUCT_CREDITS_400=...
+DODO_PRODUCT_CREDITS_600=...
+DODO_PRODUCT_CREDITS_1750=...
+DODO_PRODUCT_CREDITS_4000=...
 NEXT_PUBLIC_APP_URL=https://<canonical-production-domain>
 ```
 

@@ -13,7 +13,10 @@ import { BibleGrowthTimeline } from "@/components/blog/BibleGrowthTimeline";
 import { RevisionModeComparison } from "@/components/blog/RevisionModeComparison";
 import { TwoPassageContinuityMap } from "@/components/blog/TwoPassageContinuityMap";
 
+import { WritingGuideDemo } from "@/components/blog/WritingGuideDemo";
+
 const mdxComponents = {
+  WritingGuideDemo,
   ContradictionDemo,
   StoryBiblePreview,
   SevenBeatSpine,

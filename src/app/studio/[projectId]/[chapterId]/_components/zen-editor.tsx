@@ -1653,7 +1653,7 @@ export default function ZenEditor({
       {continuityFlags.length > 0 && (
         <div className="fixed bottom-24 right-4 z-[180] w-[min(410px,calc(100vw-2rem))] max-h-[75vh] overflow-y-auto rounded-2xl border p-4 shadow-2xl" style={{ backgroundColor: th.bg, color: th.text, borderColor: th.border }} aria-live="polite">
           <header className="mb-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-full bg-amber-500/10 text-amber-600">!</span><p className="text-sm font-semibold">Continuity check</p></div>
+            <div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-full bg-amber-500/10 text-amber-600">!</span><p className="text-sm font-semibold">Possible inconsistency</p></div>
             <button aria-label="Dismiss continuity checks" title="Dismiss for now" onClick={() => setContinuityFlags([])} className="rounded-lg p-1.5 opacity-60 hover:opacity-100"><X size={15} /></button>
           </header>
           <div className="space-y-3">

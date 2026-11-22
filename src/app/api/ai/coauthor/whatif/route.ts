@@ -18,6 +18,7 @@
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
 import { geminiGenerate } from "@/lib/ai";
+import { assembleCoauthorContext } from "@/lib/coauthor-context";
 import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
@@ -67,10 +68,24 @@ ${styleSample}
 `
     : "";
 
-  const systemPrompt = `You are a creative writing assistant helping a writer explore "what if" forks in their manuscript.
+  let storySystem: string;
+  try {
+    ({ systemPrompt: storySystem } = await assembleCoauthorContext(
+      supabase, projectId, "Alex", null, contextBefore ?? "", body.chapterId,
+      "prose", [whatIf, selectedText].join("\n"),
+    ));
+  } catch (err) {
+    await recordCreditFailure(user.id, "what_if", 1, "context_assembly", err);
+    return Response.json({ error: "Failed to load story context. Try again." }, { status: 500 });
+  }
+
+  const systemPrompt = `${storySystem}
+
+You are a creative writing assistant helping a writer explore "what if" forks in their manuscript.
 
 RULES:
 - Write in the writer's exact voice, POV, and tense — mirror their style precisely
+- Apply the requested alternate premise, preserving characterization and conflict except where that premise deliberately changes them.
 - Each branch is ≤150 words
 - Show the scene — do not summarize or tell
 - No em-dashes; use commas or full stops instead

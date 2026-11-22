@@ -1,5 +1,11 @@
 # Xvault Studio - Social Media Posts
 
+## Current Manual Pack
+
+Use [`30-day-manual-marketing-pack.md`](./30-day-manual-marketing-pack.md) for the current 30-day plan. It includes X, Bluesky, LinkedIn, fresh-conversation searches, reply guidance, and temporary X-label precautions. It reflects Xvault's current continuity-first positioning.
+
+The older week files below are retained as an archive and may contain outdated positioning.
+
 30 posts for LinkedIn and X (Twitter), organized into 5 weeks (6 posts per week).
 
 ## Format

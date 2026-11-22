@@ -334,13 +334,16 @@ OUTPUT RULE: Output ONLY the story prose — zero preamble, zero labels, zero me
   const proseModel = process.env.PROSE_MODEL ?? "gemini-2.5-flash";
   const thinkingBudget = proseModel.startsWith("gemini-3") ? undefined : 768;
   const thinkingLevel = proseModel.startsWith("gemini-3") ? "low" as const : undefined;
+  // Gemini 3 counts reasoning against this limit. Reserve room so planning does
+  // not consume the prose allowance and cut off the scene before its outcome.
+  const generationTokens = maxTokens + (proseModel.startsWith("gemini-3") ? 4096 : 0);
 
   let suggestion: string;
   try {
     suggestion = await geminiGenerate(
       userPrompt,
       suggestionSystem,
-      maxTokens,
+      generationTokens,
       false,
       proseModel,
       thinkingBudget,
@@ -377,7 +380,7 @@ DRAFT TO REPAIR:
 ${suggestion}
 ---`,
         suggestionSystem,
-        maxTokens,
+        generationTokens,
         false,
         proseModel,
         thinkingBudget,

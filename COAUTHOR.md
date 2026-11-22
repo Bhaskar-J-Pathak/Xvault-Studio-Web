@@ -258,6 +258,24 @@ The personality is injected into the system prompt as `Your personality: {text}`
 | 5-minute server-side cooldown | Server (observe/route.ts) | Checks DB for recent observations — blocks even if client-side resets (e.g. remount) |
 | Exact QUIET match | Server (observe/route.ts) | Only suppresses if AI responds with literally "QUIET" — not if it uses the word in a sentence |
 | Ghost text guard | Client (ZenEditor) | Won't fire Ctrl+Enter if already loading or a suggestion is visible |
+| 3-minute continuity cooldown | Server (`lib/coauthor-continuity.ts`) | At most one continuity check-in message every 3 minutes. Each check-in mentions at most 3 issues |
+| Single-flight check-in | Client (CoauthorPanel) + server claim | Only one check-in request runs at a time. If two run together, the one that loses the claim deletes its message |
+
+---
+
+## Continuity Memory (co-author raises continuity issues itself)
+
+**Files:** `src/lib/coauthor-continuity.ts`, `src/app/api/ai/coauthor/continuity/route.ts`, `src/app/api/coauthor/continuity/resolve/route.ts`, migration `0046_coauthor_continuity_memory.sql`
+
+Extraction (live and re-extract) no longer writes continuity critiques into the chat. Each `coauthor_continuity_note` is saved to `coauthor_continuity_notes`. World Board `inconsistency_flags` are kept separate: they keep their own review card in the editor and never appear in the chat. The co-author never sends a proactive message on top of an unanswered one. It waits until the writer replies.
+
+A **check-in** collects open issues that are not currently visible in the chat. It drops notes that the current chapter text has already fixed. It then posts **one** natural message (`message_type = 'continuity'`) and links the issues it mentioned to that message.
+
+- **Triggers:** the panel opening, about 2s after any World Board extraction, and the writing-pause observer (it checks continuity before making a generic observation).
+- **Deleting the message or clearing the chat** sets the link back to NULL (`ON DELETE SET NULL`). The issue becomes unraised again, and the next check-in brings it back.
+- **"Handled, don't remind me"** under the message closes the linked issues. Notes become `dismissed`. The message becomes `continuity_resolved`.
+- A full re-extract of a chapter marks that chapter's open notes `superseded`. A World Board reset deletes them.
+- If migration 0046 is not applied, every helper fails soft and logs a warning. The editor keeps working, and no continuity messages are posted.
 
 ---
 

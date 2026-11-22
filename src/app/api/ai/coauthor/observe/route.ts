@@ -12,7 +12,7 @@ import { NextRequest } from "next/server";
 import { createServerSupabaseClient } from "@/lib/auth";
 import { geminiGenerate } from "@/lib/ai";
 import { assembleCoauthorContext } from "@/lib/coauthor-context";
-import { postProactiveMessage, runContinuityCheckIn } from "@/lib/coauthor-continuity";
+import { recordContinuityNote, runContinuityCheckIn } from "@/lib/coauthor-continuity";
 
 export async function POST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
@@ -127,13 +127,10 @@ Read the recent text carefully.
 
 Your job is to stay quiet unless there is a specific story problem that needs flagging.
 
-Check continuity carefully. Compare details in the new passage against the character profiles, story so far, and relevant manuscript passages in your context. Flag clear contradictions in established facts, including physical traits such as eye or hair color, age, scars, abilities, relationships, and who knows what. For example, if a character's established eye color suddenly changes with no explanation, gently point out the mismatch and ask whether the change is intentional. A planned reveal, transformation, disguise, unreliable narration, or other plausible plot explanation is not an error; do not assume a contradiction when the context supports an explanation. Only flag a mismatch when both details are explicit and the new passage gives no connecting explanation.
-
-Only speak up if you notice ONE of these:
-- A clear continuity contradiction with an established fact in the manuscript or Story Bible
-- A character speaking or acting in a way that contradicts their established voice or history
-- An open plot thread from earlier that is being ignored or contradicted here
-- A pacing problem serious enough to hurt the story (e.g. the scene has stalled or is rushing a key moment)
+Check ONLY concrete narrative continuity: incompatible blocking, location, awareness or event ordering supported by two explicit textual moments. Physical and factual attribute conflicts belong exclusively to the inconsistency cards; do not mention them here.
+New abilities, learning, growth, reveals, changing relationships, implied transitions and newly introduced information are not errors. Never infer inability from absence of an ability in earlier chapters. Do not assume compressed profiles are timeless facts or that missing context proves a contradiction.
+Do not flag temperament, forgiveness, banter, pacing preferences or a plot thread merely because it remains unresolved.
+If either side of a supposed conflict or the relevant chronology is unavailable, output QUIET.
 
 Do NOT:
 - Compliment the writing or tell the writer what you liked
@@ -166,19 +163,14 @@ If there IS a specific problem, describe the exact conflicting details and where
     return Response.json({ observation: null, messageType: null });
   }
 
-  // Classify — proactive observations are either nudges (thread-related) or observations (craft issues).
-  // Celebrations are no longer sent proactively; the co-author only compliments in chat.
-  const lower = raw.toLowerCase();
-  const messageType =
-    lower.includes("thread") || lower.includes("earlier") || lower.includes("chapter") &&
-    (lower.includes("back") || lower.includes("ago") || lower.includes("introduced"))
-      ? "nudge"
-      : "observation";
-
-  // Save atomically: if another proactive message landed while the model was thinking,
-  // stay quiet instead of stacking a second one.
-  const saved = await postProactiveMessage(supabase, projectId, raw, messageType);
-  if (!saved) return Response.json({ observation: null, messageType: null });
-
-  return Response.json({ observation: raw, messageType, id: saved.id, created_at: saved.created_at });
+  // Use the same evidence review and handled-issue memory as extracted notes.
+  await recordContinuityNote(supabase, projectId, body.chapterId ?? null, raw);
+  const checked = await runContinuityCheckIn(
+    supabase, projectId, coauthorName, coauthorPersonality,
+  );
+  if (!checked) return Response.json({ observation: null, messageType: null });
+  return Response.json({
+    observation: checked.content, messageType: checked.messageType,
+    id: checked.id, created_at: checked.created_at,
+  });
 }

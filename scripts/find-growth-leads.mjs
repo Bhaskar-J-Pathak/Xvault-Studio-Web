@@ -96,7 +96,7 @@ async function fetchSearch(search) {
     raw_json: "1",
   });
   const response = await fetch(`${base}?${params}`, {
-    headers: { "User-Agent": "XvaultStudioGrowthResearch/1.0 (contact: arthur@xvault.dev)" },
+    headers: { "User-Agent": "XvaultStudioGrowthResearch/1.0 (contact: support@xvault.dev)" },
   });
   if (!response.ok) return fetchBingFallback(search, `${response.status} ${response.statusText}`);
   const body = await response.json();

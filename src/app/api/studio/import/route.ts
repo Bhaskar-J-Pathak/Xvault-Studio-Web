@@ -11,61 +11,7 @@ import { NextRequest } from "next/server";
 import { createServerSupabaseClient } from "@/lib/auth";
 export { textToLexical } from "@/lib/text-to-lexical";
 
-// ── Chapter pattern for .txt ──────────────────────────────────────────────────
-
-const CHAPTER_LINE = /^(chapter\s+[\w\d]+|part\s+[\w\d]+|book\s+[\w\d]+|prologue|epilogue|interlude|preface|foreword|afterword|appendix)(\s*[:\-–—]?\s*.*)?$/i;
-
-export interface ParsedChapter {
-  title:   string;
-  body:    string; // plain text
-  words:   number;
-}
-
-// ── Detect chapters from plain text ──────────────────────────────────────────
-
-function detectChapters(text: string): ParsedChapter[] {
-  const lines   = text.split("\n");
-  const results: ParsedChapter[] = [];
-
-  let currentTitle   = "";
-  let currentLines:  string[] = [];
-
-  function flush() {
-    const body = currentLines.join("\n").trim();
-    if (!body) return;
-    results.push({
-      title: currentTitle || `Chapter ${results.length + 1}`,
-      body,
-      words: body.split(/\s+/).filter(Boolean).length,
-    });
-    currentLines = [];
-  }
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (CHAPTER_LINE.test(trimmed) && trimmed.length <= 120) {
-      flush();
-      currentTitle = trimmed || `Chapter ${results.length + 1}`;
-    } else {
-      currentLines.push(line);
-    }
-  }
-  flush();
-
-  // If nothing was detected, treat the whole file as one chapter
-  if (results.length === 0) {
-    const body = text.trim();
-    if (body) {
-      results.push({
-        title: "Chapter 1",
-        body,
-        words: body.split(/\s+/).filter(Boolean).length,
-      });
-    }
-  }
-
-  return results;
-}
+import { detectChapters } from "@/lib/manuscript-import";
 
 // ── Parse .docx via HTML (handles Heading 1/2 as chapter breaks) ──────────────
 

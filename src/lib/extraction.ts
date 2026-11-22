@@ -181,7 +181,7 @@ export function buildEntitySummary(
   for (const e of entities) {
     const attrs = Object.entries(e.attributes ?? {})
       .slice(0, 10)
-      .map(([k, v]) => `${k}=${String(v).slice(0, 30)}`)
+      .map(([k, v]) => `${k}=${String(v).slice(0, 240)}`)
       .join(",");
     const entry = `${e.name.replace(/\s+/g, "_")}[${attrs}]`;
     byType[e.type] = [...(byType[e.type] ?? []), entry];
@@ -247,6 +247,10 @@ OUTPUT FORMAT:
 
 ━━━ 1. HARD INCONSISTENCY RULES (FOR WORLD BOARD AUDIT) ━━━
 Flag direct physical or factual attribute contradictions (e.g. eye color was blue, now red; left hand severed, now right hand).
+Require two explicit, mutually exclusive facts about the SAME entity at the SAME story time. A graph entry is a compressed, possibly inferred snapshot, not proof of an eternal restriction.
+New abilities, learning, growth, reveals, newly described possessions, changing relationships, injuries, healing, disguises and transformations are NOT contradictions by themselves. Silence about an ability never means the character cannot have it. Earlier inability followed by later ability can be development; require explicit evidence that both claims apply at the same time.
+Do not assume the knowledge graph is chronologically earlier than this passage: it may contain facts from later chapters. If timing, identity, reliability or explanation is missing, omit the flag.
+Reserve cards for explicit factual contradictions. Blocking, awareness, scene transitions and chronology belong ONLY in coauthor_continuity_note; never emit the same issue in both.
 DO NOT flag typos, spelling variants ("greeen" vs "green"), synonyms, or additive details ("captain" vs "captain of the guard").
 
 ━━━ 2. DEEP NARRATIVE CONTINUITY AUDIT (FOR ALEX'S CONVERSATION NOTE) ━━━
@@ -254,7 +258,10 @@ Carefully review the scene for logical and spatial breaks:
 1. SPATIAL & BLOCKING: A character being in two places at once (e.g., standing by the doorway watching the scene, then moments later opening the front door arriving home), or impossible physical positions.
 2. AWARENESS & RECOGNITION: A character acting like they don't know someone they have already met or have significant history with in prior chapters.
 3. SITUATIONAL DISCONNECT & CONFLICTING ACTIONS: A character talking about someone being gone/upstairs when that person is sitting right next to them holding their hand; emergency panic evaporating into casual chit-chat with no transition.
-4. TIMELINE DISRUPTIONS: Events happening out of chronological order without a flashback marker.
+4. TIMELINE DISRUPTIONS: Explicitly incompatible event ordering. Nonlinear storytelling, implied transitions, delayed explanations and new information are not errors.
+Require two concrete textual moments that cannot coexist given the available context. Quote both moments and identify their chapters when known. Do not infer inability from an unmentioned ability, demand a training scene, or treat natural character development as a continuity break.
+Do not critique forgiveness, banter, temperament, pacing or unresolved plot threads as continuity errors without a concrete logical contradiction. If relevant intervening context is unavailable, remain silent.
+Describe each underlying problem once, even if several sentences exhibit it.
 
 HOW TO WRITE "coauthor_continuity_note":
 - Speak naturally as 'Alex' — like a trusted, attentive friend and beta reader giving honest feedback.
@@ -263,9 +270,15 @@ HOW TO WRITE "coauthor_continuity_note":
 - Keep it constructive and warm. If there are no narrative continuity errors, output null.
 
 ━━━ 3. STANDARD ENTITY EXTRACTION RULES ━━━
-- Scan full text for all named characters. Physical appearance traits (hair_color, eye_color, build, height, age) are mandatory if present.
+- Scan full text for all named characters. Physical appearance traits (hair_color, eye_color, build, height, age) are mandatory if present. Extract age for the current scene only when explicit. Never replace current age with an age attached to a memory, past achievement, flashback, hypothetical or quoted claim corrected by surrounding context.
 - Relationships: durable, lasting bonds only. Skip one-scene transient actions.
-- Threads: significant unresolved plot questions.`;
+- Threads: significant unresolved plot questions.
+
+FINAL OUTPUT GATE (apply before returning JSON):
+- An unresolved letter, secret, question or subplot is ONLY a thread. No immediate follow-up is required. Never produce a continuity note for it.
+- If an issue is in "inconsistencies", exclude it completely from "coauthor_continuity_note". Physical/factual attribute mismatches must never appear in that note.
+- The note may contain ONLY demonstrated blocking, awareness or chronology contradictions with two concrete moments. No transition advice, emotional expectations, pacing criticism or suggestions to explain new information.
+- When there are no such narrative contradictions, "coauthor_continuity_note" MUST be null, even when inconsistency cards or plot threads are present.`;
 }
 
 // ── Response parser ───────────────────────────────────────────────────────────
@@ -651,38 +664,10 @@ export async function mergeExtractionIntoGraph(
       nameEntries.push({ name: e.name, id: existId });
 
       const alreadyFlagged = getConflictKeysFor(e.name);
-      const physicalColorFields = new Set([
-        "eye_color", "eye_colour", "hair_color", "hair_colour", "skin_tone", "hand",
-      ]);
-      const automaticFlags =
-        e.type === "character"
-          ? Object.entries(e.attributes).flatMap(([key, value]) => {
-              const previous = existingEntity?.attributes?.[key];
-              if (
-                previous == null ||
-                isSameFact(String(previous), value) ||
-                isLikelyTypo(String(previous), value) ||
-                alreadyFlagged.has(key.toLowerCase()) ||
-                isCompatibleExpansion(key, String(previous), value)
-              ) {
-                return [];
-              }
-              if (e.confidence !== "explicit" && !physicalColorFields.has(key.toLowerCase())) {
-                return [];
-              }
-              return [
-                {
-                  entity: e.name,
-                  attribute: key,
-                  established: String(previous),
-                  found: value,
-                  quote: "",
-                },
-              ];
-            })
-          : [];
-
-      result.inconsistencies.push(...automaticFlags);
+      // Attribute changes alone cannot establish contradictions: characters develop,
+      // and the graph may contain later-chapter facts. Only audited model findings
+      // with textual evidence may create review cards.
+      const automaticFlags: ExtractedInconsistency[] = [];
 
       const allFlaggedAttributes = new Set([
         ...alreadyFlagged,
@@ -929,10 +914,27 @@ export async function mergeExtractionIntoGraph(
     }),
   );
 
-  changes.inconsistencies.push(...flagCandidates);
+
+  const { data: previousFlags, error: previousFlagsError } = await client
+    .from("inconsistency_flags")
+    .select("entity_id, attribute, established_value, found_value")
+    .eq("project_id", projectId);
+  throwIfError(previousFlagsError, "Could not check existing inconsistency flags");
+  const factKey = (entityId: string, attribute: string, a: string, b: string) =>
+    JSON.stringify([entityId, attribute.toLowerCase().replace(/[^a-z0-9]/g, ""),
+      ...[a, b].map(v => v.toLowerCase().replace(/[^a-z0-9]/g, "")).sort()]);
+  const seenFlags = new Set((previousFlags ?? []).map(f =>
+    factKey(f.entity_id, f.attribute, f.established_value, f.found_value)));
 
   const flagRows = resolvedFlags
     .filter((f): f is { inc: ExtractedInconsistency; entityId: string } => Boolean(f.entityId))
+    .filter(({ inc, entityId }) => {
+      if (!inc.quote?.trim()) return false;
+      const key = factKey(entityId, inc.attribute, inc.established, inc.found);
+      if (seenFlags.has(key)) return false;
+      seenFlags.add(key);
+      return true;
+    })
     .map(({ inc, entityId }) => ({
       inc,
       row: {
@@ -968,5 +970,6 @@ export async function mergeExtractionIntoGraph(
     }
   }
 
+  changes.inconsistencies.push(...flagsCreated);
   return { inconsistencies: flagsCreated, changes };
 }

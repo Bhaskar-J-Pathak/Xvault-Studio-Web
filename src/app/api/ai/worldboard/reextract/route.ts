@@ -15,6 +15,7 @@
 export const maxDuration = 300;
 
 import { NextRequest } from "next/server";
+import { validateExtractionInconsistencies } from "@/lib/inconsistency-validation";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
 import { geminiGenerate, WORLDBOARD_MODEL } from "@/lib/ai";
 import {
@@ -279,6 +280,8 @@ export async function POST(request: NextRequest) {
         chapterFailure = `The AI returned an invalid extraction for chapter "${chapter.title}". Please try again.`;
         break;
       }
+
+      await validateExtractionInconsistencies(supabase, projectId, chapter.id, extracted, chunk);
 
       let mergeResult: WorldBoardMergeResult;
       try {

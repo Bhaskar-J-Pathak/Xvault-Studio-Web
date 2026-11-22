@@ -4,6 +4,9 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase";
 import type { EntityType } from "@/types/database";
+import "./style-voice-guide.css";
+import StoryBibleGuide from "./story-bible-guide";
+import StyleVoiceGuide, { STYLE_VOICE_PROMPTS, appendStyleVoicePrompts } from "./style-voice-guide";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -165,6 +168,7 @@ export default function BibleView({
   const [intent,      setIntent]      = useState(bible?.project_intent ?? "");
   const [genre,       setGenre]       = useState(projectGenre);
   const [styleNotes,  setStyleNotes]  = useState(bible?.style_notes ?? "");
+  const [styleGuideOpen, setStyleGuideOpen] = useState(false);
   const [synopsis,    setSynopsis]    = useState(bible?.synopsis ?? "");
 
   const [intentSaving,  setIntentSaving]  = useState(false);
@@ -531,7 +535,7 @@ export default function BibleView({
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="story-bible h-full overflow-y-auto bg-[#FAFAF8]">
-      <div className="max-w-[740px] mx-auto px-8 py-12">
+      <div className="max-w-[740px] mx-auto px-4 py-6 sm:px-8 sm:py-12">
 
         {/* ── Header ─────────────────────────────────────────────────────── */}
         <div className="mb-10 flex items-start justify-between gap-4">
@@ -565,12 +569,14 @@ export default function BibleView({
           </div>
         </div>
 
-        <section className="bible-memory mb-10 rounded-2xl border border-violet-100 bg-violet-50/60 p-4">
+        <StoryBibleGuide />
+
+        <section id="bible-memory" className="bible-memory mb-10 rounded-2xl border border-violet-100 bg-violet-50/60 p-4">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="bible-title text-[13px] font-semibold text-[#1A1A1A]">Memory coverage</h2>
               <p className="bible-muted mt-1 text-[11px] leading-relaxed text-[#1A1A1A]/45">
-                Alex can retrieve up to four relevant older passages while helping you write. Refresh after adding or substantially revising chapters.
+                Your co-author can retrieve relevant earlier passages while helping you write. Refresh after adding or substantially revising chapters.
               </p>
             </div>
             <span className="bible-chip shrink-0 rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-violet-600">
@@ -599,7 +605,7 @@ export default function BibleView({
         </section>
 
         {/* ── Braindump / Intent ──────────────────────────────────────────── */}
-        <section className="mb-10">
+        <section id="bible-intent" className="mb-10">
           <div className="flex items-center gap-2 mb-1">
             <h2 className="text-[13px] font-semibold text-[#1A1A1A]">Braindump</h2>
             {intentSaving && <span className="text-[11px] text-[#1A1A1A]/30">Saving…</span>}
@@ -617,7 +623,7 @@ export default function BibleView({
         </section>
 
         {/* ── Genre ──────────────────────────────────────────────────────── */}
-        <section className="mb-10">
+        <section id="bible-genre" className="mb-10">
           <div className="flex items-center gap-2 mb-1">
             <h2 className="text-[13px] font-semibold text-[#1A1A1A]">Genre</h2>
             {genreSaving && <span className="text-[11px] text-[#1A1A1A]/30">Saving…</span>}
@@ -636,27 +642,43 @@ export default function BibleView({
         </section>
 
         {/* ── Style & Voice ───────────────────────────────────────────────── */}
-        <section className="mb-10">
-          <div className="flex items-center gap-2 mb-1">
-            <h2 className="text-[13px] font-semibold text-[#1A1A1A]">Style & Voice</h2>
+        <section id="bible-style" className="bible-style-section mb-10">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
+            <h2 id="style-voice-label" className="text-[13px] font-semibold text-[#1A1A1A]">Style &amp; Voice</h2>
+            <button
+              type="button"
+              aria-expanded={styleGuideOpen}
+              aria-controls="style-voice-guide"
+              onClick={() => setStyleGuideOpen((open) => !open)}
+              className="bible-guide-toggle"
+            >
+              {styleGuideOpen ? "Hide guide" : "Writing guide"}
+            </button>
             {styleSaving && <span className="text-[11px] text-[#1A1A1A]/30">Saving…</span>}
             {styleError && <span className="text-[11px] text-red-400">Save failed. Check your connection</span>}
           </div>
-          <p className="text-[11px] text-[#1A1A1A]/40 mb-3">
-            How this story is written. POV, tense, sentence rhythm, tone, what you avoid. Your co-author reads this before every suggestion.
+          <p className="bible-guide-description mb-3">
+            How this story is written: POV, tense, rhythm, tone and what to avoid. Start with a few specific notes; open the guide for examples.
           </p>
+          {styleGuideOpen && (
+            <StyleVoiceGuide
+              onAddPrompts={() => handleStyleChange(appendStyleVoicePrompts(styleNotes))}
+              promptsAdded={styleNotes.includes(STYLE_VOICE_PROMPTS)}
+            />
+          )}
           <textarea
+            aria-labelledby="style-voice-label"
             value={styleNotes}
             onChange={(e) => handleStyleChange(e.target.value)}
             placeholder="Third-person limited. Past tense. Short punchy sentences. Cinematic action beats. No clichés. Dark but not grimdark…"
-            className="w-full min-h-[100px] bg-white border border-black/[0.08] rounded-xl px-4 py-3 text-[14px] text-[#1A1A1A] placeholder:text-[#1A1A1A]/20 resize-none outline-none focus:border-violet-300 focus:ring-1 focus:ring-violet-100 transition-colors leading-relaxed"
+            className="bible-style-notes"
           />
         </section>
 
         <Divider />
 
         {/* ── Synopsis ────────────────────────────────────────────────────── */}
-        <section className="mb-10">
+        <section id="bible-synopsis" className="mb-10">
           <div className="flex items-center justify-between mb-1">
             <h2 className="text-[13px] font-semibold text-[#1A1A1A]">Synopsis</h2>
             <button
@@ -692,7 +714,7 @@ export default function BibleView({
         <Divider />
 
         {/* ── Chapter Summaries ────────────────────────────────────────────── */}
-        <section className="mb-10">
+        <section id="bible-summaries" className="mb-10">
           <h2 className="text-[13px] font-semibold text-[#1A1A1A] mb-1">Chapter Summaries</h2>
           <p className="text-[11px] text-[#1A1A1A]/40 mb-5">
             AI-generated per chapter, always editable. Click Generate to create or refresh.
@@ -756,7 +778,7 @@ export default function BibleView({
         <Divider />
 
         {/* ── Characters & World ───────────────────────────────────────────── */}
-        <section className="mb-10">
+        <section id="bible-characters" className="mb-10">
           <h2 className="text-[13px] font-semibold text-[#1A1A1A] mb-1">Characters & World</h2>
           <p className="text-[11px] text-[#1A1A1A]/40 mb-5">
             Extracted from your manuscript by the World Board. Click Analyze to build a deep character profile.
@@ -889,7 +911,7 @@ export default function BibleView({
         {/* ── What the Story Still Owes ──────────────────────────────────── */}
         <>
           <Divider />
-          <section className="mb-10">
+          <section id="bible-threads" className="mb-10">
             <div className="flex items-center justify-between mb-1">
               <h2 className="text-[13px] font-semibold text-[#1A1A1A]">
                 What the Story Still Owes the Reader

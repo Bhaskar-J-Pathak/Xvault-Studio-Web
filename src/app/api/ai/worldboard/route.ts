@@ -8,6 +8,7 @@
  */
 
 import { NextRequest } from "next/server";
+import { validateExtractionInconsistencies } from "@/lib/inconsistency-validation";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
 import { geminiGenerate, WORLDBOARD_LIVE_MODEL } from "@/lib/ai";
 import {
@@ -111,6 +112,8 @@ export async function POST(request: NextRequest) {
     console.error("[worldboard] Parse failed. Raw:", rawResponse.slice(0, 300));
     return Response.json({ error: "Failed to parse extraction result" }, { status: 500 });
   }
+
+  await validateExtractionInconsistencies(supabase, projectId, chapterId, extracted, deltaText);
 
   // ── Merge into graph ────────────────────────────────────────────────────────
   let mergeResult: WorldBoardMergeResult;

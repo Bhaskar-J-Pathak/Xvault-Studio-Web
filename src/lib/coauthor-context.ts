@@ -6,6 +6,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { lexicalToText } from "./chunking";
 import { retrieveStoryMemory } from "./story-memory";
+import { CHARACTER_CONFLICT_RULES } from "./character-conflict";
+import { assembleProseContext } from "./prose-context";
 
 interface CoauthorContext {
   systemPrompt: string;
@@ -22,6 +24,10 @@ export async function assembleCoauthorContext(
   purpose: "conversation" | "prose" = "conversation",
   retrievalQuery = ""
 ): Promise<CoauthorContext> {
+  if (purpose === "prose") {
+    return assembleProseContext(supabase, projectId, coauthorName, recentText, chapterId, retrievalQuery);
+  }
+
   // Fetch everything in parallel, including full chapter content if chapterId provided
   const [
     { data: project },
@@ -146,6 +152,8 @@ export async function assembleCoauthorContext(
 
   const storyContext = `You are co-authoring "${project?.title ?? "this story"}" with the writer.
 ${genreNote}
+${CHARACTER_CONFLICT_RULES}
+
 ${synopsisNote}${intentNote}${styleNote}
 KEY CHARACTERS:
 ${characterBlock}
@@ -160,37 +168,6 @@ Use these passages for continuity, but respect chronology. A character cannot kn
 ` : ""}
 
 ${contextBlock}`;
-
-  if (purpose === "prose") {
-    let previousText = "";
-    if (chapter) {
-      const { data: previous, error } = await supabase.from("chapters")
-        .select("title, content, position")
-        .eq("project_id", projectId)
-        .lt("position", chapter.position)
-        .order("position", { ascending: false }).limit(2);
-      if (error) throw new Error("Could not load preceding chapters");
-      let budget = 12000;
-      const excerpts: string[] = [];
-      for (const item of previous ?? []) {
-        if (budget <= 0) break;
-        const text = lexicalToText(item.content as Record<string, unknown>).slice(-budget);
-        budget -= text.length;
-        excerpts.unshift(`Chapter ${item.position + 1}: ${item.title}\n${text}`);
-      }
-      previousText = excerpts.join("\n\n");
-    }
-    return {
-      coauthorName,
-      systemPrompt: `${storyContext.replace(contextBlock, "")}
-PRECEDING CHAPTERS (background facts, not the insertion point):
-${previousText || "No preceding chapters available."}
-CURRENT CHAPTER BEFORE THE CURSOR (live editor text takes precedence over saved summaries):
-${recentText.slice(-12000)}
----
-You write manuscript-ready novel prose. Preserve continuity, established abilities, character knowledge, relationships, POV, tense, and voice. Summaries and profiles may describe later events: never give a character knowledge or abilities before they acquire them in the scene. The cursor is the only insertion point; text after it is a boundary to connect to, not events to repeat.`,
-    };
-  }
 
   const systemPrompt = `Your name is ${coauthorName}.
 Your personality: ${personality}
