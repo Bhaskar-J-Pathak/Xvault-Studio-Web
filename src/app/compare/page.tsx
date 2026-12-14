@@ -6,11 +6,11 @@ import Navbar from "@/components/landing/Navbar";
 export const metadata: Metadata = {
   title: "Xvault vs Other AI Writing Tools: Honest Comparisons",
   description: "How Xvault Studio compares with Sudowrite, NovelCrafter, NovelAI, Inkfluence AI, and ChatGPT across manuscript memory, fiction tools, and pricing.",
-  alternates: { canonical: "https://xvault.dev/compare" },
+  alternates: { canonical: "https://xvaultstudio.tech/compare" },
   openGraph: {
     title: "Xvault vs Other AI Writing Tools: Honest Comparisons",
     description: "Direct comparisons of AI writing tools for novelists, including the places where competing tools are stronger.",
-    url: "https://xvault.dev/compare",
+    url: "https://xvaultstudio.tech/compare",
     type: "website",
   },
 };

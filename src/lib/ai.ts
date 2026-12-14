@@ -147,13 +147,16 @@ export async function geminiGenerate(
   jsonMode = false,
   model = "gemini-2.5-flash",
   thinkingBudget?: number,
-  thinkingLevel?: "low" | "medium" | "high"
+  thinkingLevel?: "low" | "medium" | "high",
+  signal?: AbortSignal,
+  responseSchema?: Record<string, unknown>,
+  temperature = 0.7
 ): Promise<string> {
   const tok = await getBearerToken();
 
   const generationConfig: Record<string, unknown> = {
     maxOutputTokens: maxTokens,
-    temperature: 0.7,
+    temperature,
   };
 
   // Gemini 3 uses named thinking levels; Gemini 2.5 uses token budgets.
@@ -172,6 +175,7 @@ export async function geminiGenerate(
 
   if (jsonMode) {
     generationConfig.responseMimeType = "application/json";
+    if (responseSchema) generationConfig.responseSchema = responseSchema;
   }
 
   const body: Record<string, unknown> = {
@@ -183,6 +187,7 @@ export async function geminiGenerate(
 
   const res = await fetch(`${GENERATION_VERTEX}/${model}:generateContent`, {
     method: "POST",
+    signal,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${tok}`,
@@ -333,7 +338,7 @@ export async function openRouterCall(
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-          "HTTP-Referer": "https://xvault.dev",
+          "HTTP-Referer": "https://xvaultstudio.tech",
           "X-Title": "XVault Studio",
         },
         body: JSON.stringify({ model, messages, max_tokens: maxTokens }),

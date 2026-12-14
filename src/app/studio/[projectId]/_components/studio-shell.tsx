@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import StudioSidebar from "./studio-sidebar";
 import StudioRetentionPrompts from "./studio-retention-prompts";
+import { CharacterInboxProvider, useCharacterInbox } from "@/components/character-inbox";
+import Link from "next/link";
 
 interface Chapter {
   id: string;
@@ -19,12 +21,20 @@ interface Props {
 }
 
 export default function StudioShell({
+  ...props
+}: Props) {
+  return <CharacterInboxProvider projectId={props.projectId}><StudioShellContent {...props} /></CharacterInboxProvider>;
+}
+
+function StudioShellContent({
   projectId,
   projectTitle,
   initialChapters,
   children,
 }: Props) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { unread } = useCharacterInbox();
+  const firstUnread = unread[0];
 
   // Keep the selected editor theme active on World Board, Story Pulse and
   // other studio routes that do not mount the chapter editor itself.
@@ -91,6 +101,7 @@ export default function StudioShell({
           <span className="text-[13px] font-semibold text-[#1A1A1A] truncate tracking-tight">
             {projectTitle}
           </span>
+          {firstUnread && <Link href={`/studio/${firstUnread.projectId}/characters/${firstUnread.characterId}`} className="ml-auto shrink-0 rounded-full bg-violet-600 px-2.5 py-1 text-[11px] text-white" aria-label={`${unread.length} unread character messages`}>Messages · {unread.length}</Link>}
         </div>
 
         <main className="flex-1 overflow-hidden">{children}</main>

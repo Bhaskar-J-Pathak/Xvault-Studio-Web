@@ -205,7 +205,7 @@ export default function GiftCreditsEmail({
               {/* CTA */}
               <div style={{ marginBottom: "32px" }}>
                 <Button
-                  href="https://xvault.dev/dashboard"
+                  href="https://xvaultstudio.tech/dashboard"
                   style={{
                     display: "inline-block",
                     background: violet,

@@ -5,7 +5,7 @@ import { Check, X, Minus } from "lucide-react";
 export const metadata: Metadata = {
   title: "Xvault Studio vs NovelAI (2026): Honest Comparison",
   description: "NovelAI is the go-to for uncensored fiction but its prose quality and lack of project management leave serious novelists wanting more. Here is the comparison.",
-  alternates: { canonical: "https://xvault.dev/compare/xvault-vs-novelai" },
+  alternates: { canonical: "https://xvaultstudio.tech/compare/xvault-vs-novelai" },
   openGraph: {
     title: "Xvault Studio vs NovelAI: Honest Comparison",
     description: "Content restrictions, prose quality, manuscript memory, and project management compared honestly.",
@@ -44,25 +44,25 @@ const comparisonSchema = {
   author: {
     "@type": "Organization",
     name: "Xvault Studio",
-    url: "https://xvault.dev",
+    url: "https://xvaultstudio.tech",
   },
   publisher: {
     "@type": "Organization",
     name: "Xvault Studio",
-    url: "https://xvault.dev",
-    logo: { "@type": "ImageObject", url: "https://xvault.dev/XVault.svg" },
+    url: "https://xvaultstudio.tech",
+    logo: { "@type": "ImageObject", url: "https://xvaultstudio.tech/XVault.svg" },
   },
-  url: "https://xvault.dev/compare/xvault-vs-novelai",
+  url: "https://xvaultstudio.tech/compare/xvault-vs-novelai",
   mainEntityOfPage: {
     "@type": "WebPage",
-    "@id": "https://xvault.dev/compare/xvault-vs-novelai",
+    "@id": "https://xvaultstudio.tech/compare/xvault-vs-novelai",
   },
   about: [
     {
       "@type": "SoftwareApplication",
       name: "Xvault Studio",
       applicationCategory: "WritingApplication",
-      url: "https://xvault.dev",
+      url: "https://xvaultstudio.tech",
       offers: { "@type": "Offer", price: "11.99", priceCurrency: "USD" },
     },
     {
@@ -126,9 +126,9 @@ const breadcrumbSchema = {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
   itemListElement: [
-    { "@type": "ListItem", position: 1, name: "Home",    item: "https://xvault.dev" },
-    { "@type": "ListItem", position: 2, name: "Compare", item: "https://xvault.dev/compare" },
-    { "@type": "ListItem", position: 3, name: "Xvault vs NovelAI", item: "https://xvault.dev/compare/xvault-vs-novelai" },
+    { "@type": "ListItem", position: 1, name: "Home",    item: "https://xvaultstudio.tech" },
+    { "@type": "ListItem", position: 2, name: "Compare", item: "https://xvaultstudio.tech/compare" },
+    { "@type": "ListItem", position: 3, name: "Xvault vs NovelAI", item: "https://xvaultstudio.tech/compare/xvault-vs-novelai" },
   ],
 };
 

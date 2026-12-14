@@ -5,12 +5,12 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description: "How Xvault Studio handles and protects your writing and personal data.",
-  alternates: { canonical: "https://xvault.dev/privacy" },
+  alternates: { canonical: "https://xvaultstudio.tech/privacy" },
 };
 
 const EFFECTIVE_DATE = "September 14, 2026";
 const CONTACT_EMAIL = "support@xvault.dev";
-const SITE_URL = "https://xvault.dev";
+const SITE_URL = "https://xvaultstudio.tech";
 
 const promises = [
   "Your writing belongs to you.",

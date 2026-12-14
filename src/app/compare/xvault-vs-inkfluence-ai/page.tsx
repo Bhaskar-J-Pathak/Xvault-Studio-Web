@@ -5,7 +5,7 @@ import { Check, X, Minus } from "lucide-react";
 export const metadata: Metadata = {
   title: "Xvault Studio vs Inkfluence AI (2026): Honest Comparison",
   description: "Inkfluence AI is built for content creators and marketing copy. Xvault is built for novelists writing long manuscripts. Here is how they compare for fiction writers.",
-  alternates: { canonical: "https://xvault.dev/compare/xvault-vs-inkfluence-ai" },
+  alternates: { canonical: "https://xvaultstudio.tech/compare/xvault-vs-inkfluence-ai" },
   openGraph: {
     title: "Xvault Studio vs Inkfluence AI: Honest Comparison",
     description: "Manuscript memory, fiction features, content restrictions, and pricing compared for novelists.",
@@ -91,25 +91,25 @@ const comparisonSchema = {
   author: {
     "@type": "Organization",
     name: "Xvault Studio",
-    url: "https://xvault.dev",
+    url: "https://xvaultstudio.tech",
   },
   publisher: {
     "@type": "Organization",
     name: "Xvault Studio",
-    url: "https://xvault.dev",
-    logo: { "@type": "ImageObject", url: "https://xvault.dev/XVault.svg" },
+    url: "https://xvaultstudio.tech",
+    logo: { "@type": "ImageObject", url: "https://xvaultstudio.tech/XVault.svg" },
   },
-  url: "https://xvault.dev/compare/xvault-vs-inkfluence-ai",
+  url: "https://xvaultstudio.tech/compare/xvault-vs-inkfluence-ai",
   mainEntityOfPage: {
     "@type": "WebPage",
-    "@id": "https://xvault.dev/compare/xvault-vs-inkfluence-ai",
+    "@id": "https://xvaultstudio.tech/compare/xvault-vs-inkfluence-ai",
   },
   about: [
     {
       "@type": "SoftwareApplication",
       name: "Xvault Studio",
       applicationCategory: "WritingApplication",
-      url: "https://xvault.dev",
+      url: "https://xvaultstudio.tech",
       offers: { "@type": "Offer", price: "11.99", priceCurrency: "USD" },
     },
     {
@@ -124,9 +124,9 @@ const breadcrumbSchema = {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
   itemListElement: [
-    { "@type": "ListItem", position: 1, name: "Home",    item: "https://xvault.dev" },
-    { "@type": "ListItem", position: 2, name: "Compare", item: "https://xvault.dev/compare" },
-    { "@type": "ListItem", position: 3, name: "Xvault vs Inkfluence AI", item: "https://xvault.dev/compare/xvault-vs-inkfluence-ai" },
+    { "@type": "ListItem", position: 1, name: "Home",    item: "https://xvaultstudio.tech" },
+    { "@type": "ListItem", position: 2, name: "Compare", item: "https://xvaultstudio.tech/compare" },
+    { "@type": "ListItem", position: 3, name: "Xvault vs Inkfluence AI", item: "https://xvaultstudio.tech/compare/xvault-vs-inkfluence-ai" },
   ],
 };
 

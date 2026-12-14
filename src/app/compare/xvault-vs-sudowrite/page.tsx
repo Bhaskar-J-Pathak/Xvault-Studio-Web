@@ -5,7 +5,7 @@ import { Check, X, Minus } from "lucide-react";
 export const metadata: Metadata = {
   title: "Xvault Studio vs Sudowrite (2026): Honest Comparison",
   description: "Sudowrite is expensive and now restricts dark fiction. Xvault Studio reads your entire manuscript and doesn't police your story. Here is the honest comparison.",
-  alternates: { canonical: "https://xvault.dev/compare/xvault-vs-sudowrite" },
+  alternates: { canonical: "https://xvaultstudio.tech/compare/xvault-vs-sudowrite" },
   openGraph: {
     title: "Xvault Studio vs Sudowrite: Honest Comparison",
     description: "Pricing, manuscript memory, content restrictions, and prose quality compared honestly.",
@@ -42,25 +42,25 @@ const comparisonSchema = {
   author: {
     "@type": "Organization",
     name: "Xvault Studio",
-    url: "https://xvault.dev",
+    url: "https://xvaultstudio.tech",
   },
   publisher: {
     "@type": "Organization",
     name: "Xvault Studio",
-    url: "https://xvault.dev",
-    logo: { "@type": "ImageObject", url: "https://xvault.dev/XVault.svg" },
+    url: "https://xvaultstudio.tech",
+    logo: { "@type": "ImageObject", url: "https://xvaultstudio.tech/XVault.svg" },
   },
-  url: "https://xvault.dev/compare/xvault-vs-sudowrite",
+  url: "https://xvaultstudio.tech/compare/xvault-vs-sudowrite",
   mainEntityOfPage: {
     "@type": "WebPage",
-    "@id": "https://xvault.dev/compare/xvault-vs-sudowrite",
+    "@id": "https://xvaultstudio.tech/compare/xvault-vs-sudowrite",
   },
   about: [
     {
       "@type": "SoftwareApplication",
       name: "Xvault Studio",
       applicationCategory: "WritingApplication",
-      url: "https://xvault.dev",
+      url: "https://xvaultstudio.tech",
       offers: { "@type": "Offer", price: "11.99", priceCurrency: "USD" },
     },
     {
@@ -124,9 +124,9 @@ const breadcrumbSchema = {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
   itemListElement: [
-    { "@type": "ListItem", position: 1, name: "Home",       item: "https://xvault.dev" },
-    { "@type": "ListItem", position: 2, name: "Compare",    item: "https://xvault.dev/compare" },
-    { "@type": "ListItem", position: 3, name: "Xvault vs Sudowrite", item: "https://xvault.dev/compare/xvault-vs-sudowrite" },
+    { "@type": "ListItem", position: 1, name: "Home",       item: "https://xvaultstudio.tech" },
+    { "@type": "ListItem", position: 2, name: "Compare",    item: "https://xvaultstudio.tech/compare" },
+    { "@type": "ListItem", position: 3, name: "Xvault vs Sudowrite", item: "https://xvaultstudio.tech/compare/xvault-vs-sudowrite" },
   ],
 };
 

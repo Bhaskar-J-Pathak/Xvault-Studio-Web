@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { relationshipStatement } from "@/lib/relationships";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -352,6 +353,11 @@ export default function EntityEditPanel({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+
+          {entity && entity.type === "character" && <Link href={`/studio/${projectId}/characters/${entity.id}`}
+            className="block rounded-xl border border-violet-200 bg-violet-50 px-3 py-3 text-center text-[13px] font-medium text-violet-700 hover:bg-violet-100">
+            Talk to {entity.name}
+          </Link>}
 
           {/* Name */}
           <div>

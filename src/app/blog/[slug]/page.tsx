@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: post.title,
     description: post.description,
-    alternates: { canonical: `https://xvault.dev/blog/${post.slug}` },
+    alternates: { canonical: `https://xvaultstudio.tech/blog/${post.slug}` },
     openGraph: {
       title: post.title,
       description: post.description,
@@ -70,9 +70,9 @@ export default async function BlogPostPage({ params }: Props) {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home",  item: "https://xvault.dev" },
-      { "@type": "ListItem", position: 2, name: "Blog",  item: "https://xvault.dev/blog" },
-      { "@type": "ListItem", position: 3, name: post.title, item: `https://xvault.dev/blog/${post.slug}` },
+      { "@type": "ListItem", position: 1, name: "Home",  item: "https://xvaultstudio.tech" },
+      { "@type": "ListItem", position: 2, name: "Blog",  item: "https://xvaultstudio.tech/blog" },
+      { "@type": "ListItem", position: 3, name: post.title, item: `https://xvaultstudio.tech/blog/${post.slug}` },
     ],
   };
 
@@ -90,19 +90,19 @@ export default async function BlogPostPage({ params }: Props) {
       worksFor: {
         "@type": "Organization",
         name: "Xvault Studio",
-        url: "https://xvault.dev",
+        url: "https://xvaultstudio.tech",
       },
     },
     publisher: {
       "@type": "Organization",
       name: "Xvault Studio",
-      url: "https://xvault.dev",
-      logo: { "@type": "ImageObject", url: "https://xvault.dev/XVault.svg" },
+      url: "https://xvaultstudio.tech",
+      logo: { "@type": "ImageObject", url: "https://xvaultstudio.tech/XVault.svg" },
     },
-    url: `https://xvault.dev/blog/${post.slug}`,
+    url: `https://xvaultstudio.tech/blog/${post.slug}`,
     mainEntityOfPage: {
       "@type": "WebPage",
-      "@id": `https://xvault.dev/blog/${post.slug}`,
+      "@id": `https://xvaultstudio.tech/blog/${post.slug}`,
     },
     keywords: post.tags.join(", "),
     articleSection: post.tags[0] ?? "Writing",

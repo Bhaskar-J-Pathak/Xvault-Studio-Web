@@ -21,12 +21,12 @@ export const metadata: Metadata = {
   title: "Xvault Studio | Map Your Entire Novel",
   description:
     "Turn your manuscript into a living Story Bible, World Board, continuity map, and emotional timeline. Map your first chapters free with Xvault Studio.",
-  alternates: { canonical: "https://xvault.dev" },
+  alternates: { canonical: "https://xvaultstudio.tech" },
   openGraph: {
     title: "Xvault Studio | Map Your Entire Novel",
     description:
       "Turn your manuscript into a living Story Bible, World Board, continuity map, and emotional timeline. Map your first chapters free.",
-    url: "https://xvault.dev",
+    url: "https://xvaultstudio.tech",
     type: "website",
     images: [
       {
@@ -52,7 +52,7 @@ const softwareSchema = {
   name: "Xvault Studio",
   applicationCategory: "WritingApplication",
   operatingSystem: "Web (Chrome, Firefox, Safari, Edge)",
-  url: "https://xvault.dev",
+  url: "https://xvaultstudio.tech",
   description:
     "A writing studio that scans a manuscript to reveal characters, relationships, plot threads, and emotional arcs, then keeps that story context available while the author writes.",
   offers: {
@@ -61,15 +61,15 @@ const softwareSchema = {
     priceCurrency: "USD",
     description: "14-day free trial. 100 AI credits. No credit card required.",
   },
-  screenshot: "https://xvault.dev/XVault.svg",
+  screenshot: "https://xvaultstudio.tech/XVault.svg",
 };
 
 const orgSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",
   name: "Xvault Studio",
-  url: "https://xvault.dev",
-  logo: "https://xvault.dev/XVault.svg",
+  url: "https://xvaultstudio.tech",
+  logo: "https://xvaultstudio.tech/XVault.svg",
   description:
     "AI writing studio for fiction novelists. Story Pulse tracks emotional arcs alongside manuscript-aware story memory, an automatic World Board, and voice-aware prose generation.",
   contactPoint: {

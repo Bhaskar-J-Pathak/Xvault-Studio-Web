@@ -23,6 +23,6 @@ export default function robots(): MetadataRoute.Robots {
       { userAgent: "Bingbot",       allow: "/", disallow: PRIVATE },
       { userAgent: "OAI-SearchBot", allow: "/", disallow: PRIVATE },
     ],
-    sitemap: "https://xvault.dev/sitemap.xml",
+    sitemap: "https://xvaultstudio.tech/sitemap.xml",
   };
 }

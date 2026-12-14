@@ -9,7 +9,8 @@ import RetroTourEmail from "@/emails/retro-tour";
 import GiftCreditsEmail from "@/emails/gift-credits";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
-const FROM = "support@xvault.dev";
+// Keep the verified sender until the new email domain is ready.
+const FROM = process.env.EMAIL_FROM?.trim() || "support@xvault.dev";
 
 // ── 1. Normal onboarding welcome ──────────────────────────────────────────
 
@@ -18,7 +19,7 @@ export async function sendWelcomeEmail(
   name?: string,
   idempotencyKey?: string,
 ): Promise<void> {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://xvault.dev";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://xvaultstudio.tech";
   const html = await render(React.createElement(WelcomeEmail, { name, dashboardUrl: `${appUrl}/dashboard` }));
   const { error } = await resend.emails.send(
     {
@@ -48,7 +49,7 @@ export async function sendRetroTourEmail(to: string): Promise<void> {
 // ── 3. Welcome for a user who was referred (+30 bonus credits) ────────────
 
 export async function sendReferredWelcomeEmail(to: string, name?: string): Promise<void> {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://xvault.dev";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://xvaultstudio.tech";
   const html = await render(
     React.createElement(ReferredWelcomeEmail, {
       name,
@@ -238,7 +239,7 @@ export async function sendFeedbackNotification({
     : kind === "expectation"
       ? "Experience feedback"
       : "Product feedback";
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://xvault.dev").replace(/\/$/, "");
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://xvaultstudio.tech").replace(/\/$/, "");
   const pageUrl = page?.startsWith("/") ? `${appUrl}${page}` : null;
   const safeUserEmail = userEmail ? escapeHtml(userEmail) : null;
   const safePage = page ? escapeHtml(page) : null;

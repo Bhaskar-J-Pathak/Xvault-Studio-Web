@@ -5,7 +5,7 @@ import { Check, X, Minus } from "lucide-react";
 export const metadata: Metadata = {
   title: "Xvault Studio vs ChatGPT for Novel Writing (2026): Honest Comparison",
   description: "ChatGPT is powerful but it is not a novel-writing tool. No manuscript memory, no continuity tracking, no voice matching. Here is what serious fiction writers actually need.",
-  alternates: { canonical: "https://xvault.dev/compare/xvault-vs-chatgpt" },
+  alternates: { canonical: "https://xvaultstudio.tech/compare/xvault-vs-chatgpt" },
   openGraph: {
     title: "Xvault Studio vs ChatGPT for Novel Writing: Honest Comparison",
     description: "Manuscript memory, fiction-specific features, content restrictions, and what ChatGPT cannot do for novelists compared honestly.",
@@ -91,25 +91,25 @@ const comparisonSchema = {
   author: {
     "@type": "Organization",
     name: "Xvault Studio",
-    url: "https://xvault.dev",
+    url: "https://xvaultstudio.tech",
   },
   publisher: {
     "@type": "Organization",
     name: "Xvault Studio",
-    url: "https://xvault.dev",
-    logo: { "@type": "ImageObject", url: "https://xvault.dev/XVault.svg" },
+    url: "https://xvaultstudio.tech",
+    logo: { "@type": "ImageObject", url: "https://xvaultstudio.tech/XVault.svg" },
   },
-  url: "https://xvault.dev/compare/xvault-vs-chatgpt",
+  url: "https://xvaultstudio.tech/compare/xvault-vs-chatgpt",
   mainEntityOfPage: {
     "@type": "WebPage",
-    "@id": "https://xvault.dev/compare/xvault-vs-chatgpt",
+    "@id": "https://xvaultstudio.tech/compare/xvault-vs-chatgpt",
   },
   about: [
     {
       "@type": "SoftwareApplication",
       name: "Xvault Studio",
       applicationCategory: "WritingApplication",
-      url: "https://xvault.dev",
+      url: "https://xvaultstudio.tech",
       offers: { "@type": "Offer", price: "11.99", priceCurrency: "USD" },
     },
     {
@@ -126,9 +126,9 @@ const breadcrumbSchema = {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
   itemListElement: [
-    { "@type": "ListItem", position: 1, name: "Home",    item: "https://xvault.dev" },
-    { "@type": "ListItem", position: 2, name: "Compare", item: "https://xvault.dev/compare" },
-    { "@type": "ListItem", position: 3, name: "Xvault vs ChatGPT", item: "https://xvault.dev/compare/xvault-vs-chatgpt" },
+    { "@type": "ListItem", position: 1, name: "Home",    item: "https://xvaultstudio.tech" },
+    { "@type": "ListItem", position: 2, name: "Compare", item: "https://xvaultstudio.tech/compare" },
+    { "@type": "ListItem", position: 3, name: "Xvault vs ChatGPT", item: "https://xvaultstudio.tech/compare/xvault-vs-chatgpt" },
   ],
 };
 

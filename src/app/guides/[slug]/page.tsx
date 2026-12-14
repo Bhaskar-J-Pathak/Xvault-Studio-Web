@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: guide.title,
     description: guide.description,
-    alternates: { canonical: `https://xvault.dev/guides/${guide.slug}` },
+    alternates: { canonical: `https://xvaultstudio.tech/guides/${guide.slug}` },
     openGraph: {
       title: guide.title,
       description: guide.description,
@@ -43,9 +43,9 @@ export default async function GuidePage({ params }: Props) {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home",   item: "https://xvault.dev" },
-      { "@type": "ListItem", position: 2, name: "Guides", item: "https://xvault.dev/guides" },
-      { "@type": "ListItem", position: 3, name: guide.title, item: `https://xvault.dev/guides/${guide.slug}` },
+      { "@type": "ListItem", position: 1, name: "Home",   item: "https://xvaultstudio.tech" },
+      { "@type": "ListItem", position: 2, name: "Guides", item: "https://xvaultstudio.tech/guides" },
+      { "@type": "ListItem", position: 3, name: guide.title, item: `https://xvaultstudio.tech/guides/${guide.slug}` },
     ],
   };
 
@@ -59,18 +59,18 @@ export default async function GuidePage({ params }: Props) {
     author: {
       "@type": "Organization",
       name: "Xvault Studio",
-      url: "https://xvault.dev",
+      url: "https://xvaultstudio.tech",
     },
     publisher: {
       "@type": "Organization",
       name: "Xvault Studio",
-      url: "https://xvault.dev",
-      logo: { "@type": "ImageObject", url: "https://xvault.dev/XVault.svg" },
+      url: "https://xvaultstudio.tech",
+      logo: { "@type": "ImageObject", url: "https://xvaultstudio.tech/XVault.svg" },
     },
-    url: `https://xvault.dev/guides/${guide.slug}`,
+    url: `https://xvaultstudio.tech/guides/${guide.slug}`,
     mainEntityOfPage: {
       "@type": "WebPage",
-      "@id": `https://xvault.dev/guides/${guide.slug}`,
+      "@id": `https://xvaultstudio.tech/guides/${guide.slug}`,
     },
     about: { "@type": "Thing", name: `${guide.genre} Fiction Writing` },
     keywords: `${guide.genre} novel writing, how to write a ${guide.genre.toLowerCase()} novel, fiction writing guide`,

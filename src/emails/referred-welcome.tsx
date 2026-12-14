@@ -9,7 +9,7 @@ interface ReferredWelcomeEmailProps {
 
 export default function ReferredWelcomeEmail({
   name,
-  dashboardUrl = "https://xvault.dev/dashboard",
+  dashboardUrl = "https://xvaultstudio.tech/dashboard",
 }: ReferredWelcomeEmailProps) {
   return (
     <WelcomeEmail

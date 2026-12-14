@@ -20,10 +20,12 @@ import {
   Upload,
   Loader2,
   ScanSearch,
+  MessageCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { textToLexical } from "@/lib/text-to-lexical";
 import FeedbackButton from "@/components/feedback-button";
+import { useCharacterInbox } from "@/components/character-inbox";
 
 interface Chapter {
   id: string;
@@ -57,6 +59,8 @@ export default function StudioSidebar({
   const pathname = usePathname();
   const activeId = params.chapterId;
   const ph = usePostHog();
+  const { unread } = useCharacterInbox();
+  const firstUnread = unread[0];
 
   const [chapters,         setChapters]         = useState<Chapter[]>(initialChapters);
   const [openMenuId,       setOpenMenuId]       = useState<string | null>(null);
@@ -199,6 +203,12 @@ export default function StudioSidebar({
         >
           <ScanSearch size={13} />
           Story Scan
+        </Link>
+        <Link href={firstUnread ? `/studio/${firstUnread.projectId}/characters/${firstUnread.characterId}` : `/studio/${projectId}/characters`} onClick={onMobileClose}
+          title="Talk with the people in your story"
+          className={`flex items-center gap-2 px-2 py-2 rounded-lg text-sm transition-colors ${pathname.startsWith(`/studio/${projectId}/characters`) ? "sb-active bg-[#1A1A1A] text-white" : "text-[#1A1A1A]/65 hover:bg-black/[0.05] hover:text-[#1A1A1A]"}`}>
+          <MessageCircle size={13} />Characters
+          {unread.length > 0 && <span className="ml-auto rounded-full bg-violet-600 px-1.5 text-[10px] leading-4 text-white" aria-label={`${unread.length} unread messages`}>{unread.length}</span>}
         </Link>
         <Link
           data-tour="worldboard"

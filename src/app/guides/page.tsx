@@ -8,12 +8,12 @@ export const metadata: Metadata = {
   title: "Writing Guides for Novelists",
   description:
     "Practical guides to plotting fantasy, mystery, romance, thrillers, and complete novels from first decision to final chapter.",
-  alternates: { canonical: "https://xvault.dev/guides" },
+  alternates: { canonical: "https://xvaultstudio.tech/guides" },
   openGraph: {
     title: "Writing Guides for Novelists | Xvault Studio",
     description:
       "Practical guides to plotting fantasy, mystery, romance, thrillers, and complete novels from first decision to final chapter.",
-    url: "https://xvault.dev/guides",
+    url: "https://xvaultstudio.tech/guides",
     type: "website",
   },
 };

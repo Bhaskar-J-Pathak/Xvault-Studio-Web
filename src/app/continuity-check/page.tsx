@@ -4,7 +4,7 @@ import ContinuityChecker from "./continuity-checker";
 export const metadata: Metadata = {
   title: "Free Novel Continuity Checker",
   description: "Compare two chapter excerpts for character, relationship, knowledge, and physical-detail changes. Free, private, and no signup required.",
-  alternates: { canonical: "https://xvault.dev/continuity-check" },
+  alternates: { canonical: "https://xvaultstudio.tech/continuity-check" },
 };
 
 export const dynamic = "force-dynamic";

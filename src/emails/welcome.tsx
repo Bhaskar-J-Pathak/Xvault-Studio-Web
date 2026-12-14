@@ -28,7 +28,7 @@ export interface WelcomeEmailProps {
 
 export default function WelcomeEmail({
   name = "there",
-  dashboardUrl = "https://xvault.dev/dashboard",
+  dashboardUrl = "https://xvaultstudio.tech/dashboard",
   referralBonusCredits = 0,
 }: WelcomeEmailProps) {
   const totalCredits = 100 + referralBonusCredits;
@@ -217,7 +217,7 @@ export default function WelcomeEmail({
 
           <Section style={{ padding: "22px 8px 0", textAlign: "center" }}>
             <Text style={{ ...smallText, margin: 0, fontSize: "11px" }}>
-              xvault.dev&nbsp;&nbsp;·&nbsp;&nbsp;support@xvault.dev
+              xvaultstudio.tech&nbsp;&nbsp;·&nbsp;&nbsp;support@xvault.dev
             </Text>
           </Section>
         </Container>

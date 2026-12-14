@@ -70,14 +70,14 @@ export const metadata: Metadata = {
     "xvault studio",
     "xvault",
   ],
-  authors: [{ name: "Xvault Studio", url: "https://xvault.dev" }],
+  authors: [{ name: "Xvault Studio", url: "https://xvaultstudio.tech" }],
   creator: "Xvault Studio",
-  metadataBase: new URL("https://xvault.dev"),
+  metadataBase: new URL("https://xvaultstudio.tech"),
   openGraph: {
     title: "Xvault Studio | AI Writing Studio for Novelists",
     description:
       "Write your novel with AI that actually knows your story. Your AI co-author lives alongside your canvas, loaded with your entire manuscript. Free 14-day trial.",
-    url: "https://xvault.dev",
+    url: "https://xvaultstudio.tech",
     siteName: "Xvault Studio",
     type: "website",
     locale: "en_US",
@@ -114,7 +114,7 @@ const softwareSchema = {
   operatingSystem: "Any (browser-based)",
   description:
     "An AI co-author for fiction writers that reads your entire manuscript before it says a word. Features AI ghost writing in your voice, automatic world board entity extraction, story bible with semantic search, plot thread tracking with dead-branch detection, and global character rename across your full manuscript.",
-  url: "https://xvault.dev",
+  url: "https://xvaultstudio.tech",
   featureList: [
     "AI co-author that reads your full manuscript (Alex)",
     "Cursor-aware prose generation in your voice",
@@ -136,7 +136,7 @@ const softwareSchema = {
   publisher: {
     "@type": "Organization",
     name: "Xvault Studio",
-    url: "https://xvault.dev",
+    url: "https://xvaultstudio.tech",
   },
 };
 
@@ -144,8 +144,8 @@ const organizationSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",
   name: "Xvault Studio",
-  url: "https://xvault.dev",
-  logo: "https://xvault.dev/XVault.svg",
+  url: "https://xvaultstudio.tech",
+  logo: "https://xvaultstudio.tech/XVault.svg",
   description:
     "Xvault Studio builds AI writing tools for fiction authors. Our flagship product gives novelists an AI co-author that reads their entire manuscript before offering suggestions.",
   foundingDate: "2026",
@@ -155,7 +155,7 @@ const websiteSchema = {
   "@context": "https://schema.org",
   "@type": "WebSite",
   name: "Xvault Studio",
-  url: "https://xvault.dev",
+  url: "https://xvaultstudio.tech",
   description:
     "AI co-author for fiction writers: reads your entire manuscript before it says a word.",
 };

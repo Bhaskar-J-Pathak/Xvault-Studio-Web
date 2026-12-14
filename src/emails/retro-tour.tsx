@@ -187,7 +187,7 @@ export default function RetroTourEmail() {
               {/* CTA */}
               <div style={{ marginTop: "32px" }}>
                 <Button
-                  href="https://xvault.dev/dashboard"
+                  href="https://xvaultstudio.tech/dashboard"
                   style={{
                     display: "inline-block",
                     background: violet,
@@ -242,7 +242,7 @@ export default function RetroTourEmail() {
             >
               You're receiving this because you created an account on{" "}
               <Link
-                href="https://xvault.dev"
+                href="https://xvaultstudio.tech"
                 style={{ color: "#9ca3af", textDecoration: "underline" }}
               >
                 xvault.dev

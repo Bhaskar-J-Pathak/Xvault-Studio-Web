@@ -3,7 +3,7 @@ import { getAllPosts } from "@/lib/blog";
 import { getAllGuides } from "@/lib/guides";
 import { isContestEnabled } from "@/lib/contest";
 
-const BASE = "https://xvault.dev";
+const BASE = "https://xvaultstudio.tech";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const blogPosts: MetadataRoute.Sitemap = getAllPosts().map((post) => ({

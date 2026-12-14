@@ -5,12 +5,12 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Terms of Service",
   description: "The terms that govern your use of Xvault Studio.",
-  alternates: { canonical: "https://xvault.dev/terms" },
+  alternates: { canonical: "https://xvaultstudio.tech/terms" },
 };
 
 const EFFECTIVE_DATE = "September 14, 2026";
 const CONTACT_EMAIL = "support@xvault.dev";
-const SITE_URL = "https://xvault.dev";
+const SITE_URL = "https://xvaultstudio.tech";
 
 export default function TermsPage() {
   return (

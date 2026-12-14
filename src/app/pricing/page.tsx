@@ -16,7 +16,7 @@ const pricingSchema = {
   "@type": "SoftwareApplication",
   name: "Xvault Studio",
   applicationCategory: "WritingApplication",
-  url: "https://xvault.dev",
+  url: "https://xvaultstudio.tech",
   offers: [
     {
       "@type": "Offer",

@@ -9,7 +9,6 @@
 
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient } from "@/lib/auth";
-export { textToLexical } from "@/lib/text-to-lexical";
 
 import { detectChapters } from "@/lib/manuscript-import";
 

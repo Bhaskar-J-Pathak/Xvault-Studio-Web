@@ -32,9 +32,12 @@ type CursorContext = ProseCursorContext & {
 };
 type ContinuityFlagNotice = { id: string; entity: string; attribute: string; established: string; found: string; quote?: string; response: string; choice: "typo" | "intentional" | "explained" | null; updateEarlier: boolean; error?: string; busy?: boolean };
 import { createClient } from "@/lib/supabase";
-import { Check, ChevronDown, Coins, Crown, GripHorizontal, Loader2, Wand2, X, PenLine, Settings, MoreHorizontal, Share2 } from "lucide-react";
+import { createOrderedEditorSave } from "@/lib/ordered-editor-save";
+import { Check, ChevronDown, Coins, Crown, GripHorizontal, Loader2, Wand2, X, PenLine, Settings, MoreHorizontal, Share2, MessageCircle } from "lucide-react";
 import { usePostHog } from "posthog-js/react";
 import CoauthorPanel, { type PendingObservation } from "@/app/studio/[projectId]/_components/coauthor-panel";
+import CharacterPanel from "@/components/character-panel";
+import { useCharacterInbox } from "@/components/character-inbox";
 import CoauthorSetup from "@/app/studio/[projectId]/_components/coauthor-setup";
 import GlobalChangePreview from "@/app/studio/[projectId]/_components/global-change-preview";
 import type { ChangePlan } from "@/app/api/ai/coauthor/global-change/route";
@@ -88,76 +91,46 @@ interface AutoSavePluginProps {
   chapterId:          string;
   onWordCountChange:  (n: number) => void;
   onSaveStatusChange: (s: SaveStatus) => void;
+  saveNowRef: React.MutableRefObject<(() => Promise<void>) | null>;
 }
 
-function AutoSavePlugin({
-  chapterId,
-  onWordCountChange,
-  onSaveStatusChange,
-}: AutoSavePluginProps) {
+function AutoSavePlugin({ chapterId, onWordCountChange, onSaveStatusChange, saveNowRef }: AutoSavePluginProps) {
   const [editor] = useLexicalComposerContext();
-
   const cbRef = useRef({ onWordCountChange, onSaveStatusChange });
   cbRef.current = { onWordCountChange, onSaveStatusChange };
-
-  const saveTimerRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isInitialRef  = useRef(true);
-  const lastSavedContentRef = useRef<string | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    return editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves }) => {
-      cbRef.current.onWordCountChange(countWords(editorState));
-
-      if (isInitialRef.current) {
-        isInitialRef.current = false;
-        lastSavedContentRef.current = JSON.stringify(editorState.toJSON());
-        return;
-      }
-
-      if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
-
+    const queue = createOrderedEditorSave(editor.getEditorState().toJSON(), async (content, wordCount) => {
       cbRef.current.onSaveStatusChange("saving");
-      if (saveTimerRef.current)  clearTimeout(saveTimerRef.current);
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-
-      saveTimerRef.current = setTimeout(async () => {
-        try {
-          const json = editorState.toJSON();
-          const serialized = JSON.stringify(json);
-          const wc   = countWords(editorState);
-
-          // Lexical can emit dirty updates that ultimately serialize to the same
-          // document. Avoid rewriting the full chapter JSON in that case.
-          if (serialized === lastSavedContentRef.current) {
-            cbRef.current.onSaveStatusChange("idle");
-            return;
-          }
-
-          const supabase = createClient();
-          const { error } = await supabase
-            .from("chapters")
-            .update({
-              content:    json,
-              word_count: wc,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", chapterId);
-
-          if (!error) lastSavedContentRef.current = serialized;
-          cbRef.current.onSaveStatusChange(error ? "error" : "saved");
-        } catch {
-          cbRef.current.onSaveStatusChange("error");
-        }
-
-        resetTimerRef.current = setTimeout(
-          () => cbRef.current.onSaveStatusChange("idle"),
-          2000
-        );
-      }, 2500);
+      const { data, error } = await createClient().from("chapters").update({
+        content, word_count: wordCount, updated_at: new Date().toISOString(),
+      }).eq("id", chapterId).select("id").maybeSingle();
+      if (error || !data) throw new Error("Your latest writing could not be saved. Please retry before sending.");
     });
-  }, [editor, chapterId]);
-
+    const saveNow = async () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      const state = editor.getEditorState();
+      try {
+        await queue.save(state.toJSON(), countWords(state));
+        cbRef.current.onSaveStatusChange(queue.isSaved(editor.getEditorState().toJSON()) ? "saved" : "saving");
+      } catch (error) { cbRef.current.onSaveStatusChange("error"); throw error; }
+    };
+    saveNowRef.current = saveNow;
+    const unregister = editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves }) => {
+      cbRef.current.onWordCountChange(countWords(editorState));
+      if (!dirtyElements.size && !dirtyLeaves.size) return;
+      cbRef.current.onSaveStatusChange("saving");
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => { void saveNow().catch(() => {}); }, 2500);
+    });
+    return () => {
+      unregister();
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      void saveNow().catch(() => {});
+      saveNowRef.current = null;
+    };
+  }, [editor, chapterId, saveNowRef]);
   return null;
 }
 
@@ -664,6 +637,8 @@ export default function ZenEditor({
   onboardingDone = true,
 }: Props) {
   const ph = usePostHog();
+  const { unread: unreadCharacterMessages } = useCharacterInbox();
+  const projectUnread = unreadCharacterMessages.filter((message) => message.projectId === projectId);
   const writeTracked = useRef(false);
 
   const [wordCount,        setWordCount]        = useState(initialWordCount);
@@ -681,6 +656,9 @@ export default function ZenEditor({
     }
     previousWordCountRef.current = wordCount;
   }, [wordCount, firstProseAdded, initialWordCount, ph]);
+  const saveNowRef = useRef<(() => Promise<void>) | null>(null);
+  const [charactersOpen, setCharactersOpen] = useState(false);
+  const [charactersVisited, setCharactersVisited] = useState(false);
   const [saveStatus,       setSaveStatus]       = useState<SaveStatus>("idle");
   const [extractionStatus, setExtractionStatus] = useState<"idle" | "extracting">("idle");
   const [extractionError, setExtractionError] = useState<string | null>(null);
@@ -1144,6 +1122,7 @@ export default function ZenEditor({
   }, [projectId]);
 
   function openCoauthorPanel() {
+    setCharactersOpen(false);
     if (!coauthor) {
       setShowCoauthorSetup(true);
       return;
@@ -1246,6 +1225,13 @@ export default function ZenEditor({
                 <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
               </svg>
               Share
+            </button>
+
+            <button onClick={() => { setCharactersVisited(true); setCharactersOpen((value) => !value); }} title="Talk to your characters"
+              aria-label="Talk to your characters" aria-expanded={charactersOpen}
+              className={`flex h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-[11px] font-medium transition-colors ${charactersOpen ? "bg-violet-500/15 text-violet-500" : "xv-chrome-btn"}`}>
+              <MessageCircle size={14} /><span className="hidden xl:inline">Characters</span>
+              {projectUnread.length > 0 && <span className="h-2 w-2 rounded-full bg-violet-500" aria-label="Unread character message" />}
             </button>
 
             {/* Co-author toggle — desktop only; mobile uses FAB */}
@@ -1366,6 +1352,7 @@ export default function ZenEditor({
           <AutoSavePlugin
             chapterId={chapterId}
             onWordCountChange={setWordCount}
+            saveNowRef={saveNowRef}
             onSaveStatusChange={setSaveStatus}
           />
           <ExtractionPlugin
@@ -1619,6 +1606,11 @@ export default function ZenEditor({
       )}
 
       {/* ── Co-Author panel — always present when configured, just collapsible ── */}
+      {charactersVisited && <div className={charactersOpen ? "contents" : "hidden"}><CharacterPanel projectId={projectId} active={charactersOpen} onClose={() => setCharactersOpen(false)} beforeSend={async () => {
+        if (!saveNowRef.current) throw new Error("The editor is still loading. Please try again.");
+        await saveNowRef.current();
+      }} /></div>}
+      <div className={charactersOpen ? "hidden" : "contents"}>
       {coauthor && (
         <CoauthorPanel
           id="tutorial-coauthor"
@@ -1648,6 +1640,8 @@ export default function ZenEditor({
             onResponseReceived={() => setChatResponseReceived(true)}
           />
       )}
+
+      </div>
 
       {/* ── Co-author setup modal ──────────────────────────────────────────── */}
       {continuityFlags.length > 0 && (

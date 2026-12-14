@@ -8,12 +8,12 @@ export const metadata: Metadata = {
   title: "The Xvault Journal | Writing Craft for Novelists",
   description:
     "Practical essays on writing craft, revision, continuity, and the tools novelists use to finish long fiction.",
-  alternates: { canonical: "https://xvault.dev/blog" },
+  alternates: { canonical: "https://xvaultstudio.tech/blog" },
   openGraph: {
     title: "The Xvault Journal | Writing Craft for Novelists",
     description:
       "Practical essays on writing craft, revision, continuity, and the tools novelists use to finish long fiction.",
-    url: "https://xvault.dev/blog",
+    url: "https://xvaultstudio.tech/blog",
     type: "website",
   },
 };
