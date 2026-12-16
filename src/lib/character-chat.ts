@@ -1,7 +1,7 @@
 /** Shared, deterministic character-chat contracts. No provider or browser dependencies. */
 export const CHARACTER_TRIAL_LIMIT = 50;
 export const CHARACTER_MESSAGE_LIMIT = 4000;
-export const CHARACTER_MANUSCRIPT_LIMIT = 240_000;
+export const CHARACTER_MANUSCRIPT_LIMIT = 1_500_000;
 // Version 2 excludes narrator-only access denials from character-visible memory.
 export const CHARACTER_PACKET_VERSION = 2;
 

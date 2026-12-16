@@ -5,7 +5,9 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUp, Check, ChevronDown, Flag, Loader2, MessageCircle, RefreshCw, X } from "lucide-react";
 import type { CharacterAccess, CharacterTurn } from "@/lib/character-chat";
 import { formatCharacterDialogue } from "@/lib/character-chat";
+import { characterConnectionMessage, readCharacterResponse as readResponse } from "@/lib/character-chat-transport";
 import { useCharacterInbox } from "./character-inbox";
+import { usePostHog } from "posthog-js/react";
 import "./character-conversations.css";
 
 interface Character { id: string; name: string }
@@ -18,13 +20,8 @@ interface Props {
   active?: boolean;
 }
 
-async function readResponse(response: Response) {
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(body.error || "Could not connect. Please try again."), { code: body.code });
-  return body;
-}
-
 export default function CharacterConversations({ projectId, initialCharacterId, compact = false, onClose, beforeSend, active = true }: Props) {
+  const ph = usePostHog();
   const { unread, refresh: refreshInbox, setConversationOpen } = useCharacterInbox();
   const [characters, setCharacters] = useState<Character[]>([]);
   const [selectedId, setSelectedId] = useState(initialCharacterId ?? "");
@@ -63,7 +60,7 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
         if (!data.characters.length) setHistoryLoading(false);
         setAccess(data.access);
         setSelectedId((current) => data.characters.some((character: Character) => character.id === current) ? current : data.characters[0]?.id ?? "");
-      }).catch((err) => { if (!controller.signal.aborted) { setError(err.message); setHistoryLoading(false); } })
+      }).catch((err) => { if (!controller.signal.aborted) { setError(characterConnectionMessage(err)); setHistoryLoading(false); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [projectId, reload, active]);
@@ -73,7 +70,7 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
     const controller = new AbortController();
     fetch(`/api/studio/characters/${selectedId}?projectId=${projectId}`, { signal: controller.signal })
       .then(readResponse).then((data) => { setTurns(data.turns); setHasMore(data.hasMore); setOutreachEnabled(data.outreachEnabled !== false); })
-      .catch((err) => { if (!controller.signal.aborted) setError(err.message); })
+      .catch((err) => { if (!controller.signal.aborted) setError(characterConnectionMessage(err)); })
       .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
     return () => controller.abort();
   }, [projectId, selectedId, reload, active]);
@@ -156,12 +153,18 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
     const previousAttempt = retryRef.current;
     const requestId = previousAttempt?.characterId === selectedId && previousAttempt.message === message ? previousAttempt.id : crypto.randomUUID();
     retryRef.current = { characterId: selectedId, message, id: requestId };
+    const startedAt = performance.now();
+    let stage = "client_prepare";
     try {
       await beforeSend?.();
+      stage = "request";
       const data = await readResponse(await fetch(`/api/studio/characters/${selectedId}/chat`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({ projectId, message, requestId }),
       }));
+      if (data.turn?.id !== requestId || typeof data.turn.reply !== "string" || !data.turn.reply.trim() || data.turn.user_text !== message) {
+        throw new Error("The reply did not arrive completely. Your message is still here; please try sending again.");
+      }
       setTurns((current) => current.some((turn) => turn.id === data.turn.id) ? current : [...current, data.turn]);
       setDraft("");
       retryRef.current = null;
@@ -169,8 +172,16 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
       else void refreshAccess();
       inputRef.current?.focus();
     } catch (err) {
+      const status = (err as { status?: unknown } | null)?.status;
+      try {
+        ph?.capture("character_chat_failed", {
+          source: "browser", feature: "character_chat", stage, request_id: requestId,
+          elapsed_ms: Math.round(performance.now() - startedAt),
+          ...(typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599 ? { status } : {}),
+        });
+      } catch { /* Analytics must not interfere with draft recovery. */ }
       setDraft(message);
-      setError(err instanceof Error ? err.message : "Could not send. Please try again.");
+      setError(characterConnectionMessage(err));
       if ((err as { code?: string }).code === "trial_exhausted") void refreshAccess();
     } finally {
       busyRef.current = false;

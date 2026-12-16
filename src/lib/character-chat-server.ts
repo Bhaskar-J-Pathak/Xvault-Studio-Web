@@ -1,5 +1,6 @@
 import { createServerSupabaseClient, createServiceClient } from "./auth";
 import { characterAccess, characterTrialLimit, hasCharacterSubscription } from "./character-chat";
+import { characterFailureDetails } from "./character-chat-diagnostics";
 
 export const characterUUID = (value: unknown): value is string => typeof value === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -26,8 +27,8 @@ export async function loadCharacterAccess(userId: string) {
     characterTrialLimit(process.env.CHARACTER_CHAT_TRIAL_LIMIT));
 }
 
-export function characterServiceError(error: unknown) {
+export function characterServiceError(error: unknown, stage = "request", requestId?: string) {
   // Do not include provider bodies, manuscripts, or credentials in logs or responses.
-  console.error("[character-chat] request failed", error instanceof Error ? error.name : "UnknownError");
-  return Response.json({ error: "Character conversations are temporarily unavailable. Please try again. Your allowance has not been used." }, { status: 503 });
+  console.error("[character-chat] request failed", { stage, ...characterFailureDetails(error), ...(requestId ? { request_id: requestId } : {}) });
+  return Response.json({ error: "Character conversations are temporarily unavailable. Please try again.", code: "character_unavailable", ...(requestId ? { request_id: requestId } : {}) }, { status: 503 });
 }
