@@ -48,7 +48,27 @@ async function jsonCall(prompt: unknown, system: string, tokens: number, chosenM
   // Give Flash a little room to reconcile voice, the thread, and factual limits.
   // The independent evidence audit still runs before any dialogue is delivered.
   const thinkingBudget = creative && chosenModel === "gemini-2.5-flash" ? 512 : undefined;
-  return parseCharacterJSON(await geminiGenerate(JSON.stringify(prompt), `${DATA_RULE}\n${system}`, tokens, true, chosenModel, thinkingBudget, undefined, signal, schema, creative ? 0.65 : 0));
+  const step = schema === visibilitySchema ? "visibility" : schema === factSchema ? "extraction" : schema === approvalsSchema ? "knowledge_audit" :
+    schema === changesSchema ? "revision_diff" : schema === validitySchema ? "revision_audit" : schema === boundarySchema ? "answer_boundary" :
+    schema === auditSchema ? "reply_audit" : "reply_draft";
+  let budget = tokens;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return parseCharacterJSON(await geminiGenerate(JSON.stringify(prompt), `${DATA_RULE}\n${system}`, budget, true, chosenModel, thinkingBudget, undefined, signal, schema, creative ? 0.65 : 0));
+    } catch (error) {
+      const truncated = error instanceof Error && error.message === "Generation reached its output limit before finishing";
+      // Re-run an incomplete preparation once with enough output room. Never
+      // salvage partial JSON, silently trim facts, or skip independent approval.
+      if (attempt === 0 && !signal?.aborted && ["visibility", "extraction", "knowledge_audit"].includes(step) && (truncated || error instanceof SyntaxError)) {
+        if (truncated) budget = Math.min(tokens * 2, 32000);
+        continue;
+      }
+      // Parser exception text can contain model output; expose only a fixed code.
+      const failure = error instanceof SyntaxError ? new Error("Invalid character response JSON") : error;
+      if (failure instanceof Error) Object.assign(failure, { character_step: step });
+      throw failure;
+    }
+  }
 }
 
 export function characterStoryFingerprint(snapshot: CharacterSnapshot): string {

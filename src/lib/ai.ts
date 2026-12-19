@@ -202,7 +202,7 @@ export async function geminiGenerate(
 
   const data = await res.json();
   const candidate = data.candidates?.[0];
-  if ((thinkingBudget !== undefined || thinkingLevel !== undefined) && candidate?.finishReason === "MAX_TOKENS") {
+  if ((jsonMode || thinkingBudget !== undefined || thinkingLevel !== undefined) && candidate?.finishReason === "MAX_TOKENS") {
     throw new Error("Generation reached its output limit before finishing");
   }
   const text = (candidate?.content?.parts ?? [])

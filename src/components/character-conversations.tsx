@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUp, Check, ChevronDown, Flag, Loader2, MessageCircle, RefreshCw, X } from "lucide-react";
 import type { CharacterAccess, CharacterTurn } from "@/lib/character-chat";
 import { formatCharacterDialogue } from "@/lib/character-chat";
-import { characterConnectionMessage, readCharacterResponse as readResponse } from "@/lib/character-chat-transport";
+import { characterConnectionMessage, readCharacterResponse as readResponse, sendCharacterMessage } from "@/lib/character-chat-transport";
 import { useCharacterInbox } from "./character-inbox";
 import { usePostHog } from "posthog-js/react";
 import "./character-conversations.css";
@@ -158,12 +158,13 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
     try {
       await beforeSend?.();
       stage = "request";
-      const data = await readResponse(await fetch(`/api/studio/characters/${selectedId}/chat`, {
-        method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ projectId, message, requestId }),
-      }));
+      const data = await sendCharacterMessage(`/api/studio/characters/${selectedId}/chat`, { projectId, message, requestId });
       if (data.turn?.id !== requestId || typeof data.turn.reply !== "string" || !data.turn.reply.trim() || data.turn.user_text !== message) {
         throw new Error("The reply did not arrive completely. Your message is still here; please try sending again.");
+      }
+      if (data.recovered) {
+        try { ph?.capture("character_chat_recovered", { source: "browser", feature: "character_chat", request_id: requestId, elapsed_ms: Math.round(performance.now() - startedAt) }); }
+        catch { /* Recovery must not depend on analytics availability. */ }
       }
       setTurns((current) => current.some((turn) => turn.id === data.turn.id) ? current : [...current, data.turn]);
       setDraft("");

@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { createServiceClient } from "@/lib/auth";
 import { characterOwner, characterUUID, characterServiceError } from "@/lib/character-chat-server";
 import { characterAccess, characterTrialLimit, isCharacterPacket, characterPacketForRefresh, type CharacterTurn } from "@/lib/character-chat";
@@ -9,6 +9,35 @@ import { characterFailureDetails } from "@/lib/character-chat-diagnostics";
 import { captureServerEvent } from "@/lib/posthog-server";
 
 export const maxDuration = 180;
+
+/** Recover only this owned request after its event-stream connection is lost. */
+export async function GET(request: NextRequest, { params }: { params: Promise<{ characterId: string }> }) {
+  try {
+    const { characterId } = await params;
+    const requestId = request.nextUrl.searchParams.get("requestId");
+    if (!characterUUID(characterId) || !characterUUID(requestId)) return Response.json({ error: "Invalid request." }, { status: 400 });
+    const owner = await characterOwner(request.nextUrl.searchParams.get("projectId") ?? "");
+    if (owner.error) return owner.error;
+    const admin = createServiceClient();
+    const conversation = await admin.from("character_conversations").select("id")
+      .eq("project_id", owner.project.id).eq("character_id", characterId).eq("user_id", owner.user.id).maybeSingle();
+    if (conversation.error) throw conversation.error;
+    if (!conversation.data) return Response.json({ error: "Request not found." }, { status: 404 });
+    const result = await admin.from("character_chat_turns")
+      .select("id, status, user_text, reply, story_revision, created_at, accepted_at, initiated_by_character, read_at")
+      .eq("id", requestId).eq("conversation_id", conversation.data.id).eq("user_id", owner.user.id).maybeSingle();
+    if (result.error) throw result.error;
+    if (!result.data) return Response.json({ error: "Request not found." }, { status: 404 });
+    const headers = { "Cache-Control": "private, no-store" };
+    if (result.data.status === "accepted") return Response.json({ status: "accepted", turn: result.data }, { headers });
+    if (result.data.status === "failed") return Response.json({ status: "failed" }, { headers });
+    const usage = await admin.from("character_chat_usage").select("active_request, lease_until").eq("user_id", owner.user.id).maybeSingle();
+    if (usage.error) throw usage.error;
+    const pending = usage.data?.active_request === requestId && Date.parse(usage.data.lease_until ?? "") > Date.now();
+    // Neither pending nor failed requests expose a draft or any manuscript data.
+    return Response.json({ status: pending ? "pending" : "expired" }, { headers });
+  } catch (error) { return characterServiceError(error, "request_recovery"); }
+}
 
 const errors: Record<string, { status: number; message: string }> = {
   not_found: { status: 404, message: "Character not found." },
@@ -149,8 +178,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       finally { await release(); }
     };
     if (request.headers.get("accept")?.includes("text/event-stream")) {
+      const operation = execute();
+      // Keep the reserved operation alive even if its HTTP/2 stream disconnects.
+      // Recovery GETs can then retrieve the one committed reply by request ID.
+      after(operation);
       streaming = true;
-      return characterEventResponse(execute);
+      return characterEventResponse(() => operation);
     }
     return await execute();
   } catch (error) { return await replyError(error, stage, failureContext); }

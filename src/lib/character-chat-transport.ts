@@ -5,7 +5,11 @@ export function characterEventResponse(work: () => Promise<Response>): Response 
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const write = (text: string) => { if (!closed) controller.enqueue(encoder.encode(text)); };
+      const write = (text: string) => {
+        if (closed) return;
+        try { controller.enqueue(encoder.encode(text)); }
+        catch { closed = true; if (heartbeat) clearInterval(heartbeat); }
+      };
       write(": connected\n\n");
       heartbeat = setInterval(() => write(": keep-alive\n\n"), 10000);
       void Promise.resolve().then(work).then(async (response) => {
@@ -74,6 +78,57 @@ export async function readCharacterResponse(response: Response) {
       if (done) throw new Error("The connection ended before the reply arrived. Your message is still here; try sending it again.");
     }
   } finally { await reader.cancel().catch(() => {}); }
+}
+
+/** A broken stream must not start another generation or consume another turn. */
+export async function sendCharacterMessage(
+  url: string,
+  body: { projectId: string; requestId: string; message: string },
+  options: { fetcher?: typeof fetch; now?: () => number; wait?: (ms: number) => Promise<void> } = {},
+) {
+  const fetcher = options.fetcher ?? fetch;
+  const now = options.now ?? (() => performance.now());
+  const wait = options.wait ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const deadline = now() + 185000;
+  let originalError: unknown;
+  try {
+    return await readCharacterResponse(await fetcher(url, {
+      method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(180000),
+    }));
+  } catch (error) {
+    const known = error as { status?: unknown; code?: unknown } | null;
+    if (typeof known?.status === "number" && known.code !== "busy") throw error;
+    originalError = error;
+  }
+  const query = new URLSearchParams({ projectId: body.projectId, requestId: body.requestId });
+  let failedChecks = 0;
+  while (now() < deadline) {
+    let result;
+    try {
+      result = await readCharacterResponse(await fetcher(`${url}?${query}`, {
+        method: "GET", cache: "no-store", signal: AbortSignal.timeout(Math.max(1, Math.min(10000, deadline - now()))),
+      }));
+      failedChecks = 0;
+    } catch (error) {
+      const status = (error as { status?: unknown } | null)?.status;
+      if (typeof status === "number" && status >= 400 && status < 500) throw error;
+      if (++failedChecks >= 3) throw originalError;
+      await wait(4000);
+      continue;
+    }
+    if (result.status === "accepted") {
+      if (result.turn?.id !== body.requestId || result.turn.user_text !== body.message || typeof result.turn.reply !== "string" || !result.turn.reply.trim()) {
+        throw new Error("The saved reply did not match this message. Please try sending again.");
+      }
+      return { ...result, recovered: true };
+    }
+    if (result.status === "failed") throw new Error("This reply could not be completed. Please send again; your allowance has not been used.");
+    if (result.status === "expired") throw new Error("This reply took too long. Please send again; your allowance has not been used.");
+    if (result.status !== "pending") throw new Error("Character chat returned an invalid request status. Please try again.");
+    await wait(4000);
+  }
+  throw new Error("The connection could not be restored. Your message is still here; please try sending again.");
 }
 
 export function characterConnectionMessage(error: unknown): string {
