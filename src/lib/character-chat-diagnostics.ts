@@ -7,6 +7,8 @@ const validationCodes = new Map([
   ["Invalid character fact", "invalid_fact"],
   ["Character evidence did not match the manuscript", "unanchored_evidence"],
   ["Invalid knowledge check", "invalid_knowledge_check"],
+  ["Invalid character coverage check", "invalid_coverage_check"],
+  ["Character memory could not be refreshed completely. Please try again; your allowance has not been used.", "incomplete_memory"],
   ["Invalid revision check", "invalid_revision_check"],
   ["Unsupported revision memory", "unsupported_revision_memory"],
   ["Invalid character response format", "invalid_response_format"],

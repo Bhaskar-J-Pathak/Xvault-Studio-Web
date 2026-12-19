@@ -69,7 +69,7 @@ async function replyError(error: unknown, stage: string, context: FailureContext
     console.warn("[character-chat] deadline reached", { stage, request_id: context.requestId });
     return Response.json({ error: "This conversation took too long to prepare. Please send again; your allowance has not been used.", code: "preparation_timeout", request_id: context.requestId }, { status: 504 });
   }
-  const safeMessages = ["Write some story prose", "This manuscript is larger", "There is not enough supported", "The reply could not be verified"];
+  const safeMessages = ["Write some story prose", "This manuscript is larger", "There is not enough supported", "The reply could not be verified", "Character memory could not be refreshed completely"];
   if (error instanceof Error && safeMessages.some((prefix) => error.message.startsWith(prefix))) {
     return Response.json({ error: error.message }, { status: 422 });
   }

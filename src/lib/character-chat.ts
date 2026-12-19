@@ -2,8 +2,8 @@
 export const CHARACTER_TRIAL_LIMIT = 50;
 export const CHARACTER_MESSAGE_LIMIT = 4000;
 export const CHARACTER_MANUSCRIPT_LIMIT = 1_500_000;
-// Version 2 excludes narrator-only access denials from character-visible memory.
-export const CHARACTER_PACKET_VERSION = 2;
+// Version 3 requires separate recent/history selection and independent coverage review.
+export const CHARACTER_PACKET_VERSION = 3;
 
 export interface CharacterFact {
   id: string;
@@ -180,7 +180,7 @@ function hasCharacterPacketShape(value: unknown): value is CharacterPacket {
   const packet = value as CharacterPacket;
   const fact = (row: CharacterFact) => row && ["experience", "belief", "voice"].includes(row.kind) &&
     [row.id, row.text, row.chapter_id, row.quote, row.access].every((item) => typeof item === "string");
-  return (packet.version === 1 || packet.version === CHARACTER_PACKET_VERSION) && typeof packet.name === "string" &&
+  return ([1, 2, CHARACTER_PACKET_VERSION].includes(packet.version)) && typeof packet.name === "string" &&
     Array.isArray(packet.facts) && packet.facts.every(fact) &&
     Array.isArray(packet.previous_facts) && packet.previous_facts.every(fact) &&
     Array.isArray(packet.changes) && packet.changes.every((change) => change && typeof change.text === "string" &&
