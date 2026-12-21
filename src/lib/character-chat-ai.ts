@@ -73,6 +73,41 @@ async function jsonCall(prompt: unknown, system: string, tokens: number, chosenM
   }
 }
 
+type CoverageGap = { chapter_id: string; quote: string; missing_information: string };
+class CharacterCoverageError extends Error {
+  readonly character_step = "knowledge_audit";
+  constructor(readonly coverage_reason: string) { super("Invalid character coverage check"); }
+}
+
+function validateCoverage(audit: Record<string, unknown>, chapters: { id: string; text: string }[]) {
+  const fail = (reason: string): never => { throw new CharacterCoverageError(reason); };
+  if (typeof audit.coverage_complete !== "boolean") fail("invalid_flag");
+  if (!Array.isArray(audit.missing_chapter_ids)) fail("invalid_chapter_list");
+  const missing = audit.missing_chapter_ids as unknown[];
+  if (missing.length > chapters.length || missing.some(id => typeof id !== "string" || !chapters.some(ch => ch.id === id))) fail("invalid_chapter_list");
+  if (!Array.isArray(audit.coverage_gaps) || audit.coverage_gaps.length > 12) fail("invalid_gap_list");
+  const rows = audit.coverage_gaps as unknown[];
+  if (audit.coverage_complete && (missing.length || rows.length)) fail("contradictory_coverage");
+  const gaps: CoverageGap[] = rows.map(row => {
+    let gap: Record<string, unknown>;
+    try {
+      if (typeof row !== "string") return fail("invalid_gap_format");
+      gap = parseCharacterJSON(row);
+    } catch { return fail("invalid_gap_format"); }
+    const chapterId = gap.chapter_id, quote = gap.quote, information = gap.missing_information;
+    if (typeof chapterId !== "string" || !chapters.some(chapter => chapter.id === chapterId)) return fail("invalid_gap_chapter");
+    if (typeof quote !== "string" || quote.length < 8 || quote.length > 1600) return fail("invalid_gap_quote");
+    if (!chapters.some(chapter => chapter.id === chapterId && chapter.text.includes(quote))) return fail("unanchored_gap_quote");
+    if (typeof information !== "string" || !information.trim() || information.length > 800) return fail("invalid_gap_information");
+    return { chapter_id: chapterId, quote, missing_information: information };
+  });
+  if (!audit.coverage_complete && (!gaps.length || missing.some(id => !gaps.some(gap => gap.chapter_id === id)))) fail("missing_gap_feedback");
+  // The reviewer can omit a chapter from its redundant summary while giving
+  // exact, valid gap evidence for it. Derive retrieval scope from validated
+  // evidence instead of rejecting useful feedback over that list mismatch.
+  return { complete: audit.coverage_complete === true, missing: [...new Set(gaps.map(gap => gap.chapter_id))], gaps };
+}
+
 export function characterStoryFingerprint(snapshot: CharacterSnapshot): string {
   return createHash("sha256").update(JSON.stringify(snapshot.chapters.map((chapter) => [
     chapter.id, chapter.title, chapter.position, chapter.content ? lexicalToText(chapter.content) : "",
@@ -99,7 +134,7 @@ export async function prepareCharacterPacket(
   }
   let facts: CharacterFact[] = [];
   let missingChapterIds: string[] = [];
-  let coverageFeedback: { chapter_id: string; quote: string; missing_information: string }[] = [];
+  let coverageFeedback: CoverageGap[] = [];
   let complete = false;
   for (let preparationAttempt = 0; preparationAttempt < 2; preparationAttempt++) {
     const visibility = await jsonCall({ character_name: name, chapters, missing_chapter_ids: missingChapterIds, coverage_gaps: coverageFeedback, previous_approved_facts: facts }, `Apply PERSONAL VISIBILITY to this manuscript before anyone extracts character facts.
@@ -180,7 +215,7 @@ export async function prepareCharacterPacket(
       } catch { return []; }
     });
     const candidates = validateCharacterFacts(anchored, chapters);
-    const audit = await jsonCall({ character_name: name, chapters, candidates }, `Independently audit candidate personal knowledge.
+    const reviewPrompt = `Independently audit candidate personal knowledge.
   Return {"approved_ids":["f1"],"coverage_complete":true|false,"missing_chapter_ids":["exact chapter IDs with important missing personal knowledge"],"coverage_gaps":["JSON-encoded gap objects"]}.
   For incomplete coverage, return up to 12 material gaps as JSON-encoded strings, each decoding to {"chapter_id":"exact source chapter id","quote":"exact contiguous source text of 8–1600 characters","missing_information":"concise important personal information absent from approved fact text"}. Group related omissions. Include a gap for every missing chapter ID; select at most 12 chapters per review, prioritizing material omissions. Do not paraphrase quotations. If coverage is complete both missing_chapter_ids and coverage_gaps must be empty.
   Review every candidate individually and approve ALL supported candidates, not a representative subset. Several distinct facts may share the same quotation; do not choose only one fact per paragraph. A source quote may contain additional information, but approve only what the candidate text and its access path actually establish.
@@ -192,32 +227,27 @@ export async function prepareCharacterPacket(
   Reject over-specific facts, invented motives/biography, imported canon, mistaken beliefs stated as truth, and broad traits not supported by their actions or speech.
   Reject candidates whose text or access explanation itself contains a secret the character does not know. Voice evidence may be their own actions/dialogue or explicit narration of their personality and inner state, never someone else's private information.
   For EVERY name, object, and concept in a candidate, require a positive personal path establishing that the character knows it exists. A narrator saying they never learned X, were unaware of X, or were never told X establishes NO such path, including the name of X. Reject that entire candidate, even if its quote matches and its explanation says 'knows what they did not learn'. Access-denial metadata is not introspection.
-  Do not rewrite or add facts. Never approve unsupported facts to meet coverage. Report a coverage gap for important supported personal knowledge instead.`, 6000, verifierModel(), signal, approvalsSchema);
-    facts = selectApprovedFacts(candidates, audit.approved_ids);
-    if (typeof audit.coverage_complete !== "boolean" || !Array.isArray(audit.missing_chapter_ids) ||
-      audit.missing_chapter_ids.length > chapters.length || audit.missing_chapter_ids.some(id => typeof id !== "string" || !chapters.some(ch => ch.id === id)) ||
-      (audit.coverage_complete && audit.missing_chapter_ids.length)) throw new Error("Invalid character coverage check");
-    if (!Array.isArray(audit.coverage_gaps) || audit.coverage_gaps.length > 12 ||
-      (audit.coverage_complete && audit.coverage_gaps.length)) throw new Error("Invalid character coverage check");
-    const reviewedMissingIds = audit.missing_chapter_ids as string[];
-    coverageFeedback = audit.coverage_gaps.map((row) => {
-      // Reviewer feedback is only a retrieval hint, never a memory fact. Require
-      // exact current-manuscript evidence before feeding it into another pass.
+  Do not rewrite or add facts. Never approve unsupported facts to meet coverage. Report a coverage gap for important supported personal knowledge instead.`;
+    let coverage: ReturnType<typeof validateCoverage> | undefined;
+    let feedbackError: string | undefined;
+    let previousReview: Record<string, unknown> | undefined;
+    for (let reviewAttempt = 0; reviewAttempt < 2; reviewAttempt++) {
+      const audit = await jsonCall({ character_name: name, chapters, candidates,
+        feedback_validation_error: feedbackError, previous_review: previousReview }, reviewPrompt + `\nIf feedback_validation_error is present, correct that technical defect in previous_review. Recheck the SAME candidates and full original manuscript independently. Keep all exact-source and personal-access rules; never claim complete coverage merely to resolve a formatting error.`, 6000, verifierModel(), signal, approvalsSchema);
       try {
-        if (typeof row !== "string") throw new Error();
-        const gap = parseCharacterJSON(row);
-        const chapterId = gap.chapter_id;
-        const quote = gap.quote;
-        if (typeof chapterId !== "string" || !reviewedMissingIds.includes(chapterId) ||
-          typeof quote !== "string" || quote.length < 8 || quote.length > 1600 ||
-          !chapters.some(chapter => chapter.id === chapterId && chapter.text.includes(quote)) ||
-          typeof gap.missing_information !== "string" || !gap.missing_information.trim() || gap.missing_information.length > 800) throw new Error();
-        return { chapter_id: chapterId, quote, missing_information: gap.missing_information };
-      } catch { throw new Error("Invalid character coverage check"); }
-    });
-    if (!audit.coverage_complete) {
-      if (!audit.missing_chapter_ids.length || audit.missing_chapter_ids.some(id => !coverageFeedback.some(gap => gap.chapter_id === id))) throw new Error("Invalid character coverage check");
-      missingChapterIds = audit.missing_chapter_ids as string[];
+        coverage = validateCoverage(audit, chapters);
+        facts = selectApprovedFacts(candidates, audit.approved_ids);
+        break;
+      } catch (error) {
+        if (!(error instanceof CharacterCoverageError) || reviewAttempt > 0 || signal?.aborted) throw error;
+        feedbackError = error.coverage_reason;
+        previousReview = audit;
+      }
+    }
+    if (!coverage) throw new CharacterCoverageError("invalid_flag");
+    coverageFeedback = coverage.gaps;
+    if (!coverage.complete) {
+      missingChapterIds = coverage.missing;
       continue;
     }
     complete = true;
