@@ -25,7 +25,7 @@ export function characterFailureDetails(error: unknown): ServerAnalyticsProperti
   const coverageReason = error && typeof error === "object" && "coverage_reason" in error ? error.coverage_reason : undefined;
   const safeCoverageReason = validationCode === "invalid_coverage_check" && typeof coverageReason === "string" && [
     "invalid_flag", "invalid_chapter_list", "invalid_gap_list", "contradictory_coverage", "invalid_gap_format",
-    "invalid_gap_chapter", "invalid_gap_quote", "unanchored_gap_quote", "invalid_gap_information", "missing_gap_feedback",
+    "invalid_gap_chapter", "invalid_gap_quote", "unanchored_gap_quote", "invalid_gap_source", "invalid_gap_information", "missing_gap_feedback",
   ].includes(coverageReason) ? coverageReason : undefined;
   const providerStatus = /^Vertex generate \[[a-zA-Z0-9._-]+\] failed \(([45]\d{2})\):/.exec(message);
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
