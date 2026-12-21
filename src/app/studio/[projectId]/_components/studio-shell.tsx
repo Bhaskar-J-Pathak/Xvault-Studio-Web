@@ -5,6 +5,7 @@ import StudioSidebar from "./studio-sidebar";
 import StudioRetentionPrompts from "./studio-retention-prompts";
 import { CharacterInboxProvider, useCharacterInbox } from "@/components/character-inbox";
 import Link from "next/link";
+import { PanelLeftOpen } from "lucide-react";
 
 interface Chapter {
   id: string;
@@ -33,8 +34,41 @@ function StudioShellContent({
   children,
 }: Props) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      try { setSidebarCollapsed(localStorage.getItem("xv_studio_sidebar_collapsed") === "true"); } catch { /* Storage is optional. */ }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const toggleSidebar = () => {
+    setSidebarCollapsed(previous => {
+      const next = !previous;
+      try { localStorage.setItem("xv_studio_sidebar_collapsed", String(next)); } catch { /* Storage is optional. */ }
+      return next;
+    });
+  };
   const { unread } = useCharacterInbox();
   const firstUnread = unread[0];
+
+  // A save only nudges the durable queue after a quiet period. The database
+  // scheduler remains responsible if the tab closes before this timer fires.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const saved = (event: Event) => {
+      const detail = (event as CustomEvent<{ projectId: string }>).detail;
+      if (detail?.projectId !== projectId) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        void fetch(`/api/studio/characters/sync`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ projectId }),
+        }).catch(() => {});
+      }, 12000);
+    };
+    window.addEventListener("xv-chapter-saved", saved);
+    return () => { clearTimeout(timer); window.removeEventListener("xv-chapter-saved", saved); };
+  }, [projectId]);
 
   // Keep the selected editor theme active on World Board, Story Pulse and
   // other studio routes that do not mount the chapter editor itself.
@@ -81,7 +115,14 @@ function StudioShellContent({
         initialChapters={initialChapters}
         isMobileOpen={sidebarOpen}
         onMobileClose={() => setSidebarOpen(false)}
+        collapsed={sidebarCollapsed}
+        onCollapse={toggleSidebar}
       />
+      {sidebarCollapsed && <div className="studio-mobile-bar hidden md:flex w-12 shrink-0 flex-col items-center border-r border-black/[0.06] bg-[#F7F6F4] pt-3">
+        <button onClick={toggleSidebar} aria-label="Expand left sidebar" aria-expanded={false} aria-controls="studio-sidebar" title="Expand left sidebar" className="flex h-10 w-10 items-center justify-center rounded-lg text-[#1A1A1A]/60 hover:bg-black/[0.05]">
+          <PanelLeftOpen size={18} />
+        </button>
+      </div>}
 
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         {/* Mobile top bar */}

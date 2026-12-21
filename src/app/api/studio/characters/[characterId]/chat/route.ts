@@ -1,11 +1,17 @@
 import { after, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/auth";
-import { characterOwner, characterUUID, characterServiceError, loadCharacterAccess } from "@/lib/character-chat-server";
+import { characterOwner, characterUUID, characterServiceError } from "@/lib/character-chat-server";
 import { captureServerEvent } from "@/lib/posthog-server";
 import { characterFailureDetails } from "@/lib/character-chat-diagnostics";
 import { characterQueueTrialLimit, runCharacterWorker } from "@/lib/character-worker";
 export const maxDuration = 180;
 const headers = { "Cache-Control": "private, no-store" };
+function workIsDue(work: { status: string; next_run_at?: string; lease_until?: string | null } | null) {
+  if (!work) return false;
+  const due = Date.parse(work.next_run_at ?? "");
+  const lease = Date.parse(work.lease_until ?? "");
+  return due <= Date.now() && (work.status === "queued" || work.status === "running" && lease <= Date.now());
+}
 const messages: Record<string, string> = {
   not_found: "Character not found.", request_conflict: "This request belongs to a different message. Please refresh.",
   busy: "Your previous character message is still being answered. It will appear here when ready.",
@@ -13,10 +19,11 @@ const messages: Record<string, string> = {
   empty_story: "Write some story prose before starting this conversation.",
   no_personal_history: "There is not enough supported personal history for this character yet. Add them to your story first.",
   story_too_large: "This manuscript is larger than the current character-memory limit. Your story has not been truncated.",
+  character_unconscious: "They are unconscious at the current point in your story and cannot reply. Your allowance has not been used.",
 };
 function queueError(code: string) {
   return Response.json({ code, error: messages[code] ?? "This reply could not be completed. Your allowance has not been used. Please try again." },
-    { status: code === "not_found" ? 404 : code === "trial_exhausted" ? 403 : code === "busy" || code === "request_conflict" ? 409 : 503, headers });
+    { status: code === "not_found" ? 404 : code === "trial_exhausted" ? 403 : ["busy", "request_conflict", "character_unconscious"].includes(code) ? 409 : 503, headers });
 }
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ characterId: string }> }) {
@@ -34,13 +41,21 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       .eq("id", requestId).eq("conversation_id", conversation.data.id).eq("user_id", owner.user.id).maybeSingle();
     if (turn.error) throw new Error("Character request lookup failed");
     if (!turn.data) return queueError("not_found");
-    if (turn.data.status === "accepted") return Response.json({ status: "accepted", turn: turn.data, access: await loadCharacterAccess(owner.user.id) }, { headers });
-    const job = await db.from("character_work").select("status,memory_id,error_code").eq("id", requestId).eq("user_id", owner.user.id).eq("project_id", owner.project.id).eq("character_id", characterId).eq("kind", "chat").maybeSingle();
+    // Admission and commit already enforce allowance. Deliver the accepted
+    // reply immediately; the client refreshes the allowance independently.
+    if (turn.data.status === "accepted") return Response.json({ status: "accepted", turn: turn.data }, { headers });
+    const job = await db.from("character_work").select("status,memory_id,error_code,next_run_at,lease_until").eq("id", requestId).eq("user_id", owner.user.id).eq("project_id", owner.project.id).eq("character_id", characterId).eq("kind", "chat").maybeSingle();
     if (job.error) throw new Error("Character work lookup failed");
     if (!job.data || job.data.status === "failed" || job.data.status === "superseded") return queueError(job.data?.error_code ?? "request_failed");
-    const memory = await db.from("character_work").select("status,error_code").eq("id", job.data.memory_id).eq("user_id", owner.user.id).eq("character_id", characterId).maybeSingle();
+    const memory = await db.from("character_work").select("status,error_code,next_run_at,lease_until").eq("id", job.data.memory_id).eq("user_id", owner.user.id).eq("character_id", characterId).maybeSingle();
     if (memory.error) throw new Error("Character memory lookup failed");
     if (memory.data?.status === "failed") return queueError(memory.data.error_code ?? "memory_failed");
+    // Recover only this already-admitted owner's due work. The fenced database
+    // claim prevents duplicate generation if another worker won the race. No
+    // new message, allowance reservation, or memory job is created by polling.
+    if (workIsDue(memory.data) || memory.data?.status === "ready" && workIsDue(job.data)) {
+      after(async () => { try { await runCharacterWorker(requestId!); } catch { console.error("[character-worker] pending request recovery failed"); } });
+    }
     return Response.json({ status: "pending", phase: memory.data?.status === "ready" ? "reply" : "memory" }, { headers });
   } catch (error) { return characterServiceError(error, "request_status", requestId ?? undefined); }
 }

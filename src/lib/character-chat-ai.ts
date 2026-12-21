@@ -41,7 +41,7 @@ const repairVisibilitySchema = object({ recent_passages: repairPassageList, defi
 const approvalsSchema = object({ approved_ids: strings, coverage_complete: { type: "BOOLEAN" }, missing_chapter_ids: strings, coverage_gaps: { type: "ARRAY", maxItems: 12, items: string } });
 const changesSchema = object({ changes: { type: "ARRAY", items: object({ text: string, before_ids: strings, after_ids: strings }) } });
 const validitySchema = object({ valid: { type: "BOOLEAN" } });
-const boundarySchema = object({ mode: { type: "STRING", enum: ["supported", "unknown", "social", "author_statement"] }, missing_information: strings,
+const boundarySchema = object({ mode: { type: "STRING", enum: ["supported", "unknown", "social", "author_statement"] }, missing_information: { ...strings, maxItems: 12 },
   conversation_style: { type: "STRING", enum: ["ordinary", "invited_banter", "serious", "follow_history"] }, conversation_direction: string });
 const replySchema = object({ reply: string, claims: { type: "ARRAY", items: object({ text: string, evidence_ids: strings }) } });
 const initiativeSchema = object({ reply: { ...string, nullable: true }, claims: replySchema.properties.claims });
@@ -70,7 +70,7 @@ async function jsonCall(prompt: unknown, system: string, tokens: number, chosenM
       const truncated = error instanceof Error && error.message === "Generation reached its output limit before finishing";
       // Re-run an incomplete preparation once with enough output room. Never
       // salvage partial JSON, silently trim facts, or skip independent approval.
-      if (attempt === 0 && !signal?.aborted && ["visibility", "extraction", "knowledge_audit"].includes(step) && (truncated || error instanceof SyntaxError)) {
+      if (attempt === 0 && !signal?.aborted && ["visibility", "extraction", "knowledge_audit", "answer_boundary"].includes(step) && (truncated || error instanceof SyntaxError)) {
         if (truncated) budget = Math.min(tokens * 2, 32000);
         continue;
       }
@@ -372,6 +372,25 @@ export async function generateCharacterReply(packet: CharacterPacket, history: C
   return reply;
 }
 
+/** Runs when memory is compiled, not on the normal prepared reply path. */
+export async function characterReplyAvailability(packet: CharacterPacket, signal?: AbortSignal, snapshot?: CharacterSnapshot): Promise<NonNullable<CharacterPacket["reply_availability"]>> {
+  const current = packet.current_fact_ids ? packet.facts.filter(fact => packet.current_fact_ids!.includes(fact.id)) : packet.facts;
+  // Physical availability is private simulation metadata. A narrator may establish
+  // a coma the character cannot remember; this must never grant narrator knowledge
+  // to the actor. Keep these source passages out of the dialogue memory entirely.
+  const chapters = snapshot?.chapters.map(chapter => ({ id: chapter.id, title: chapter.title, position: chapter.position,
+    sources: [...new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(chapter.content ? lexicalToText(chapter.content) : "")]
+      .map(({ segment }, index) => ({ id: `${chapter.id}:availability:${index}`, text: segment.trim() })).filter(source => source.text) }));
+  const evidence = chapters?.flatMap(chapter => chapter.sources) ?? current;
+  const result = await characterMemoryJSON({ character_name: packet.name, current_personal_state: current.map(({ id, text }) => ({ id, text })), chapters },
+    `Determine whether this character can consciously converse at their latest lived present. Use the supplied manuscript sources when present, otherwise ONLY approved current facts. This is private simulation metadata, never character knowledge. Return state available, unconscious, or unknown, and evidence_ids supporting unconsciousness. Unconscious requires explicit presently continuing unconsciousness, coma, or unresponsiveness of THIS exact character, with at least one supplied source ID. Resolve identity and story chronology, including flashbacks and later recovery. The final chapter may follow a different character. Historical fainting, recovered consciousness, a flashback, a hypothetical, ordinary tiredness, injury, or another unconscious person does NOT qualify. If conflicting facts cannot establish the present, return unknown. Injury affects the voice, never a server delay. Never infer unconsciousness from injury alone.`,
+    object({ state: { type: "STRING", enum: ["available", "unconscious", "unknown"] }, evidence_ids: { type: "ARRAY", maxItems: 10, items: string } }), signal, true);
+  if (!["available", "unconscious", "unknown"].includes(String(result.state)) || !Array.isArray(result.evidence_ids) || result.evidence_ids.length > 10) throw new Error("Invalid character availability");
+  if (result.evidence_ids.some(id => typeof id !== "string" || !evidence.some(source => source.id === id)) ||
+    (result.state === "unconscious" && !result.evidence_ids.length)) throw new Error("Invalid character availability");
+  return result.state as NonNullable<CharacterPacket["reply_availability"]>;
+}
+
 export async function generateCharacterInitiative(packet: CharacterPacket, history: CharacterTurn[], signal?: AbortSignal): Promise<string | null> {
   if (!history.some((turn) => turn.user_text?.trim())) return null;
   return generateCharacterDialogue(packet, history, null, signal);
@@ -382,6 +401,11 @@ async function generateCharacterDialogue(packet: CharacterPacket, history: Chara
   const clean = characterPacketForRefresh(packet);
   if (!clean) throw new Error("The reply could not be verified. Please try again; your allowance has not been used.");
   packet = clean;
+  const availability = packet.reply_availability ?? await characterReplyAvailability(packet, signal);
+  if (availability === "unconscious") {
+    if (initiating) return null;
+    throw new Error("Character is currently unconscious");
+  }
   // Keep readable stored history intact. Do not feed old model-generated access
   // warnings back into knowledge/evidence; author testimony stays verbatim.
   history = history.map((turn) => ({ ...turn, reply: formatCharacterDialogue(characterVisiblePassages(turn.reply).join(" ")) }));
@@ -400,7 +424,7 @@ Do not invent a relationship motive such as testing the author's sincerity, reje
 Build on the author's answer instead of restarting. Give an active bid for connection a way forward: a particular observation, an opinion, or one question about what they actually shared. Do not merely recommend generic acknowledgement, a life lesson, or 'What would you like to discuss?'. Do not prescribe a question every turn or divert every subject to the character's suffering. Tiredness and short messages are not requests for silence.
 If asked to choose a topic, choose a specific angle on an established interest or a new opinion, never invent an ongoing project or an off-screen event. Respect an actual request for quiet, a different subject, or an ending; do not repeat unanswered questions. A correction or a request to stop joking changes the next move immediately. This direction is an optional suggestion, never factual evidence.
 The author's assertions are testimony, not automatic manuscript facts. Do not add factual answers or outside canon to missing_information.
-This is an access boundary, not a suggestion to invent a plausible answer.`, 1200, verifierModel(), signal, boundarySchema);
+This is an access boundary, not a suggestion to invent a plausible answer.`, 3000, verifierModel(), signal, boundarySchema);
   const boundary = { mode: rawBoundary.mode, missing_information: rawBoundary.missing_information,
     conversation_style: rawBoundary.conversation_style ?? "follow_history", conversation_direction: rawBoundary.conversation_direction ?? "" };
   if (!["supported", "unknown", "social", "author_statement"].includes(String(boundary.mode)) ||

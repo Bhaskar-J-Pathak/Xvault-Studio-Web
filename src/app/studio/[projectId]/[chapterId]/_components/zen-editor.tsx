@@ -88,13 +88,14 @@ function countWords(editorState: EditorState): number {
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 interface AutoSavePluginProps {
+  projectId: string;
   chapterId:          string;
   onWordCountChange:  (n: number) => void;
   onSaveStatusChange: (s: SaveStatus) => void;
   saveNowRef: React.MutableRefObject<(() => Promise<void>) | null>;
 }
 
-function AutoSavePlugin({ chapterId, onWordCountChange, onSaveStatusChange, saveNowRef }: AutoSavePluginProps) {
+function AutoSavePlugin({ projectId, chapterId, onWordCountChange, onSaveStatusChange, saveNowRef }: AutoSavePluginProps) {
   const [editor] = useLexicalComposerContext();
   const cbRef = useRef({ onWordCountChange, onSaveStatusChange });
   cbRef.current = { onWordCountChange, onSaveStatusChange };
@@ -107,6 +108,7 @@ function AutoSavePlugin({ chapterId, onWordCountChange, onSaveStatusChange, save
         content, word_count: wordCount, updated_at: new Date().toISOString(),
       }).eq("id", chapterId).select("id").maybeSingle();
       if (error || !data) throw new Error("Your latest writing could not be saved. Please retry before sending.");
+      window.dispatchEvent(new CustomEvent("xv-chapter-saved", { detail: { projectId, chapterId } }));
     });
     const saveNow = async () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -130,7 +132,7 @@ function AutoSavePlugin({ chapterId, onWordCountChange, onSaveStatusChange, save
       void saveNow().catch(() => {});
       saveNowRef.current = null;
     };
-  }, [editor, chapterId, saveNowRef]);
+  }, [editor, projectId, chapterId, saveNowRef]);
   return null;
 }
 
@@ -1350,6 +1352,7 @@ export default function ZenEditor({
             onChange={() => {}}
           />
           <AutoSavePlugin
+            projectId={projectId}
             chapterId={chapterId}
             onWordCountChange={setWordCount}
             saveNowRef={saveNowRef}

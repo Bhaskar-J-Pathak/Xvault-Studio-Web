@@ -21,6 +21,7 @@ import {
   Loader2,
   ScanSearch,
   MessageCircle,
+  PanelLeftClose,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { textToLexical } from "@/lib/text-to-lexical";
@@ -40,6 +41,8 @@ interface Props {
   initialChapters: Chapter[];
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
+  collapsed?: boolean;
+  onCollapse?: () => void;
 }
 
 function formatWords(n: number) {
@@ -53,6 +56,8 @@ export default function StudioSidebar({
   initialChapters,
   isMobileOpen,
   onMobileClose,
+  collapsed,
+  onCollapse,
 }: Props) {
   const router   = useRouter();
   const params   = useParams<{ chapterId?: string }>();
@@ -149,12 +154,13 @@ export default function StudioSidebar({
   );
 
   return (
-    <aside className={`studio-sidebar
+    <aside id="studio-sidebar" className={`studio-sidebar
       fixed inset-y-0 left-0 z-50 w-[210px] shrink-0 flex flex-col h-[100dvh]
       bg-[#F7F6F4] border-r border-black/[0.06]
       transition-transform duration-300 ease-in-out
       md:relative md:translate-x-0 md:z-auto
       ${isMobileOpen ? "translate-x-0" : "-translate-x-full"}
+      ${collapsed ? "md:hidden" : ""}
     `}>
       {/* Back to dashboard */}
       <div className="px-3 pt-4 pb-2 flex items-center justify-between">
@@ -165,6 +171,9 @@ export default function StudioSidebar({
           <ArrowLeft size={12} />
           Dashboard
         </Link>
+        <button onClick={onCollapse} className="hidden md:flex h-8 w-8 items-center justify-center rounded-lg text-[#1A1A1A]/50 hover:bg-black/[0.05]" aria-label="Collapse left sidebar" aria-expanded={true} aria-controls="studio-sidebar" title="Collapse left sidebar">
+          <PanelLeftClose size={16} />
+        </button>
         <button
           onClick={onMobileClose}
           className="md:hidden p-1 rounded-lg text-[#1A1A1A]/30 hover:text-[#1A1A1A]/60 hover:bg-black/[0.05] transition-colors"

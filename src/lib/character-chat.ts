@@ -28,6 +28,8 @@ export interface CharacterPacket {
   source_digest?: string;
   current_fact_ids?: string[];
   knowledge_scope?: "indexed";
+  /** Compiled from approved current-state evidence, never author chat claims. */
+  reply_availability?: "available" | "unconscious" | "unknown";
 }
 export interface CharacterTurn {
   id: string;

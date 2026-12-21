@@ -31,7 +31,6 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
   const [historyLoading, setHistoryLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [draft, setDraft] = useState("");
-  const [pendingPhase, setPendingPhase] = useState<"sending" | "memory" | "reply">("sending");
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [reportId, setReportId] = useState<string | null>(null);
@@ -45,6 +44,13 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const selected = characters.find((character) => character.id === selectedId);
   const exhausted = Boolean(access && !access.paid && access.remaining === 0);
+
+  const refreshAccess = useCallback(async () => {
+    try {
+      const data = await readResponse(await fetch(`/api/studio/characters?projectId=${projectId}`));
+      setAccess(data.access);
+    } catch { /* The saved reply remains usable if the allowance refresh fails. */ }
+  }, [projectId]);
 
   useEffect(() => {
     if (!active) return;
@@ -78,13 +84,14 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
         void fetch(`/api/studio/characters/${selectedId}/prepare`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId }) }).catch(() => {});
         if (data.pending && !busyRef.current) {
           const saved = data.pending;
-          ownsResume = true; busyRef.current = true; setPending(saved.message); setPendingPhase("memory");
+          ownsResume = true; busyRef.current = true; setPending(saved.message);
           retryRef.current = { characterId: selectedId, message: saved.message, id: saved.id };
           try {
-            const resumed = await sendCharacterMessage(`/api/studio/characters/${selectedId}/chat`, { projectId, requestId: saved.id, message: saved.message }, { resume: true, signal: controller.signal, onProgress: phase => { if (!controller.signal.aborted) setPendingPhase(phase); } });
+            const resumed = await sendCharacterMessage(`/api/studio/characters/${selectedId}/chat`, { projectId, requestId: saved.id, message: saved.message }, { resume: true, signal: controller.signal });
             if (controller.signal.aborted) return;
             setTurns(current => current.some(turn => turn.id === resumed.turn.id) ? current : [...current, resumed.turn]);
             if (resumed.access) setAccess(resumed.access);
+            else void refreshAccess();
             retryRef.current = null;
           } catch (err) {
             if (!controller.signal.aborted) { setError(characterConnectionMessage(err)); setDraft(saved.message); }
@@ -96,7 +103,7 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
       .catch((err) => { if (!controller.signal.aborted) setError(characterConnectionMessage(err)); })
       .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
     return () => { controller.abort(); if (ownsResume) { busyRef.current = false; setPending(null); } };
-  }, [projectId, selectedId, reload, active]);
+  }, [projectId, selectedId, reload, active, refreshAccess]);
 
   const missingUnreadIds = unread.filter((item) => item.projectId === projectId && item.characterId === selectedId && !turns.some((turn) => turn.id === item.id)).map((item) => item.id).join(",");
   useEffect(() => {
@@ -134,13 +141,6 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
   const latestTurnId = turns[turns.length - 1]?.id;
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [latestTurnId, pending]);
 
-  const refreshAccess = useCallback(async () => {
-    try {
-      const data = await readResponse(await fetch(`/api/studio/characters?projectId=${projectId}`));
-      setAccess(data.access);
-    } catch { /* The saved reply remains usable if the allowance refresh fails. */ }
-  }, [projectId]);
-
   function chooseCharacter(id: string) {
     if (busyRef.current || preferenceBusy || id === selectedId) return;
     setSelectedId(id);
@@ -170,7 +170,6 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
     const message = draft.trim();
     if (!message || !selectedId || busyRef.current || exhausted || historyLoading) return;
     busyRef.current = true;
-    setPendingPhase("sending");
     setPending(message);
     setDraft("");
     setError("");
@@ -182,7 +181,7 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
     try {
       await beforeSend?.();
       stage = "request";
-      const data = await sendCharacterMessage(`/api/studio/characters/${selectedId}/chat`, { projectId, message, requestId }, { onProgress: setPendingPhase });
+      const data = await sendCharacterMessage(`/api/studio/characters/${selectedId}/chat`, { projectId, message, requestId });
       if (data.turn?.id !== requestId || typeof data.turn.reply !== "string" || !data.turn.reply.trim() || data.turn.user_text !== message) {
         throw new Error("The reply did not arrive completely. Your message is still here; please try sending again.");
       }
@@ -317,9 +316,9 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
           </article>)}
           {pending && <div className="space-y-5">
             <div className="flex justify-end"><div className="character-author max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm leading-6">{pending}</div></div>
-            <div role="status" className={pendingPhase === "reply" ? "character-typing" : "character-muted text-xs"}>
-              {pendingPhase === "reply" ? <><span className="sr-only">{selected?.name ?? "Your character"} is typing</span>
-              <span aria-hidden="true" className="character-typing-dots"><span /><span /><span /></span></> : <span>{pendingPhase === "sending" ? "Sending your message…" : "Syncing your latest writing… Your message is saved."}</span>}
+            <div role="status" className="character-typing">
+              <span className="sr-only">Waiting for {selected?.name ?? "your character"} to reply</span>
+              <span aria-hidden="true" className="character-typing-dots"><span /><span /><span /></span>
             </div>
           </div>}
           <div ref={endRef} />

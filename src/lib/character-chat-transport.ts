@@ -90,15 +90,19 @@ export async function sendCharacterMessage(
   const now = options.now ?? (() => performance.now());
   const wait = options.wait ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let deadline = now() + 185000;
+  let durableAcknowledged = Boolean(options.resume);
   let originalError: unknown;
   try {
     if (options.resume) throw new Error("Resume saved request");
     const admission = await readCharacterResponse(await fetcher(url, {
       method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(180000),
+      // Admission only persists a job; it must not hold the UI for three
+      // minutes if its acknowledgement is lost. Recover the same ID by GET.
+      body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
     }));
     if (admission.status !== "pending") return admission;
     deadline = now() + 900000;
+    durableAcknowledged = true;
     options.onProgress?.(admission.phase === "reply" ? "reply" : "memory");
   } catch (error) {
     const known = error as { status?: unknown; code?: unknown } | null;
@@ -123,7 +127,15 @@ export async function sendCharacterMessage(
       await wait(4000);
       continue;
     }
-    if (result.phase === "memory" || result.phase === "reply") options.onProgress?.(result.phase);
+    if (result.phase === "memory" || result.phase === "reply") {
+      options.onProgress?.(result.phase);
+      // A lost admission response does not turn an acknowledged durable job
+      // back into a legacy three-minute stream. Extend once, never per poll.
+      if (result.status === "pending" && !durableAcknowledged) {
+        durableAcknowledged = true;
+        deadline = now() + 900000;
+      }
+    }
     if (result.status === "accepted") {
       if (result.turn?.id !== body.requestId || result.turn.user_text !== body.message || typeof result.turn.reply !== "string" || !result.turn.reply.trim()) {
         throw new Error("The saved reply did not match this message. Please try sending again.");
@@ -133,7 +145,7 @@ export async function sendCharacterMessage(
     if (result.status === "failed") throw new Error("This reply could not be completed. Please send again; your allowance has not been used.");
     if (result.status === "expired") throw new Error("This reply took too long. Please send again; your allowance has not been used.");
     if (result.status !== "pending") throw new Error("Character chat returned an invalid request status. Please try again.");
-    await wait(4000);
+    await wait(1500);
   }
   throw new Error("The reply is still pending. You can reopen this conversation to check it; your message is saved.");
 }

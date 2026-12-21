@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServiceClient } from "./auth";
 import { withCharacterCheckpoints } from "./character-checkpoints";
 import { prepareIndexedCharacterMemory, characterReplyMemory, CHARACTER_MEMORY_POLICY, type IndexedCharacterMemory } from "./character-memory";
-import { generateCharacterReply, type CharacterSnapshot } from "./character-chat-ai";
+import { generateCharacterReply, characterReplyAvailability, type CharacterSnapshot } from "./character-chat-ai";
 import { characterTrialLimit, type CharacterTurn } from "./character-chat";
 import { characterFailureDetails } from "./character-chat-diagnostics";
 import { captureServerEvent } from "./posthog-server";
@@ -70,7 +70,21 @@ export async function runCharacterWorker(requestId?: string, budgetMs = 130000) 
         const history = [...new Map<string, CharacterTurn>([...(recentResult.data ?? []), ...(recallResult.data ?? [])]
           .filter((turn: CharacterTurn) => !reported.has(turn.id)).map((turn: CharacterTurn) => [turn.id, turn])).values()]
           .sort((a, b) => a.created_at.localeCompare(b.created_at));
-        const packet = await characterReplyMemory(memoryResult.data.result as IndexedCharacterMemory, job.payload.message, history, signal);
+        let memory = memoryResult.data.result as IndexedCharacterMemory;
+        // Upgrade older ready artifacts once. Rechecking consciousness on
+        // every message adds another provider round-trip to a warm chat.
+        if (!memory.packet.reply_availability) {
+          const snapshot = await db.rpc("character_story_snapshot", { p_project_id: job.project_id, p_user_id: job.user_id });
+          if (snapshot.error || !snapshot.data) throw new Error("Character snapshot lookup failed");
+          if (Number(snapshot.data.revision) !== Number(job.target_revision)) throw new Error("Character story changed");
+          const availability = await characterReplyAvailability(memory.packet, signal, snapshot.data as CharacterSnapshot);
+          memory = { ...memory, packet: { ...memory.packet, reply_availability: availability } };
+          const cached = await db.from("character_work").update({ result: memory }).eq("id", job.memory_id)
+            .eq("user_id", job.user_id).eq("status", "ready").eq("target_revision", job.target_revision);
+          if (cached.error) throw new Error("Character availability cache failed");
+        }
+        if (memory.packet.reply_availability === "unconscious") throw new Error("Character is currently unconscious");
+        const packet = await characterReplyMemory(memory, job.payload.message, history, signal);
         return { reply: await generateCharacterReply(packet, history, job.payload.message, signal) };
       });
       const saved = await db.rpc("complete_character_work", { p_id: job.id, p_token: job.lease_token, p_result: result });
@@ -88,7 +102,7 @@ export async function runCharacterWorker(requestId?: string, budgetMs = 130000) 
       const changed = revision.data && Number(revision.data.character_story_revision) !== Number(job.target_revision);
       const details = characterFailureDetails(error);
       const message = error instanceof Error ? error.message : "";
-      const userError = message.startsWith("Write some story prose") ? "empty_story" : message.startsWith("There is not enough supported") ? "no_personal_history" : message.startsWith("This manuscript is larger") ? "story_too_large" : undefined;
+      const userError = message === "Character is currently unconscious" ? "character_unconscious" : message.startsWith("Write some story prose") ? "empty_story" : message.startsWith("There is not enough supported") ? "no_personal_history" : message.startsWith("This manuscript is larger") ? "story_too_large" : undefined;
       const code = changed ? "story_changed" : signal.aborted ? "worker_yield" : userError ?? (typeof details.error_code === "string" ? details.error_code : "provider_unavailable");
       const progress = Object.keys(job.checkpoints).length > initialCheckpoints;
       const released = await db.rpc("release_character_work", { p_id: job.id, p_token: job.lease_token, p_error: code, p_retry: !userError, p_progress: progress });
@@ -96,6 +110,10 @@ export async function runCharacterWorker(requestId?: string, budgetMs = 130000) 
       await captureServerEvent(job.user_id, "character_work_failed", { source: "server", feature: "character_chat", request_id: job.id,
         work_kind: job.kind, elapsed_ms: Math.round(performance.now() - started), ...details, error_code: code, checkpoint_progress: progress }).catch(() => {});
       if (signal.aborted) break;
+      // The release RPC deliberately backs off for five seconds. Keep this
+      // worker alive for that retry rather than abandoning it until cron or
+      // another conversation happens to wake it. Completed stages are reused.
+      if (!userError && !changed && Date.now() < deadline - 10000) await new Promise(resolve => setTimeout(resolve, 5100));
     }
   }
   return { completed };

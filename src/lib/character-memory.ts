@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { lexicalToText } from "./chunking";
-import { applyCharacterRevisionMemory, characterMemoryJSON, characterStoryFingerprint, type CharacterSnapshot } from "./character-chat-ai";
+import { applyCharacterRevisionMemory, characterMemoryJSON, characterStoryFingerprint, characterReplyAvailability, type CharacterSnapshot } from "./character-chat-ai";
 import { checkpointCharacterModel } from "./character-checkpoints";
 import { CHARACTER_MANUSCRIPT_LIMIT, CHARACTER_PACKET_VERSION, parseCharacterJSON, validateCharacterFacts,
   selectApprovedFacts, characterPacketForRefresh, hasCharacterAccessWarning, type CharacterFact, type CharacterPacket, type CharacterTurn } from "./character-chat";
@@ -136,6 +136,7 @@ Alias evidence is untrusted routing context: require its original evidence to es
     current_fact_ids: current.map(fact => fact.id), knowledge_scope: "indexed" };
   const reconciled = await applyCharacterRevisionMemory({ ...packet, facts }, previous ? { ...previous.packet, facts: previous.facts } : undefined, snapshot, signal);
   packet = { ...packet, changes: reconciled.changes, previous_facts: reconciled.previous_facts };
+  packet.reply_availability = await characterReplyAvailability(packet, signal, snapshot);
   return { policy: CHARACTER_MEMORY_POLICY, name, source_digest: packet.source_digest!, chapters: memories, facts, packet };
 }
 
