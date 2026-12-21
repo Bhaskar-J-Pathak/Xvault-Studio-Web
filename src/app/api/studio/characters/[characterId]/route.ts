@@ -24,11 +24,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
     const result = await query;
     if (result.error) throw result.error;
+    const pendingResult = await admin.from("character_work").select("id,payload,status").eq("conversation_id", conversationResult.data.id).eq("user_id", owner.user.id).eq("kind", "chat").in("status", ["queued", "running"]).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (pendingResult.error) throw new Error("Character pending request lookup failed");
+    const pending = pendingResult.data ? { id: pendingResult.data.id, message: pendingResult.data.payload.message } : null;
     const turns = (result.data ?? []).slice(0, 40);
     const reports = turns.length ? await admin.from("character_chat_reports").select("turn_id").eq("user_id", owner.user.id).in("turn_id", turns.map((turn) => turn.id)) : { data: [], error: null };
     if (reports.error) throw reports.error;
     const reported = new Set(reports.data?.map((report) => report.turn_id));
-    return Response.json({ character, turns: turns.reverse().map((turn) => ({ ...turn, reported: reported.has(turn.id) })), hasMore: (result.data?.length ?? 0) > 40, outreachEnabled: conversationResult.data.outreach_enabled }, { headers: { "Cache-Control": "private, no-store" } });
+    return Response.json({ character, turns: turns.reverse().map((turn) => ({ ...turn, reported: reported.has(turn.id) })), hasMore: (result.data?.length ?? 0) > 40, outreachEnabled: conversationResult.data.outreach_enabled, pending }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return characterServiceError(error); }
 }
 

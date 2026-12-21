@@ -7,12 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:characters": "node scripts/test-character-conversations.cjs && node scripts/test-character-conversations-api.cjs && node scripts/test-character-outreach-api.cjs",
-    "test:characters:db": "node scripts/test-character-conversations-db.cjs",
+    "test:characters": "node scripts/test-character-conversations.cjs && node scripts/test-character-conversations-api.cjs && node scripts/test-character-outreach-api.cjs && node scripts/test-character-chat-transport.cjs && node scripts/test-character-json-contract.cjs && node scripts/test-character-indexed-memory.cjs && node scripts/test-character-queue-api.cjs",
+    "test:characters:db": "node scripts/test-character-conversations-db.cjs && node scripts/test-character-queue-db.cjs && node scripts/test-character-engine-integration.cjs",
     "test:characters:live": "node scripts/test-character-conversations-live.cjs",
     "evaluate:character-memory": "node scripts/evaluate-character-memory.cjs",
     "email": "email dev --dir src/emails",
-    "growth:leads": "node scripts/find-growth-leads.mjs"
+    "growth:leads": "node scripts/find-growth-leads.mjs",
+    "test:characters:indexed:live": "node scripts/test-character-indexed-live.cjs --live"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

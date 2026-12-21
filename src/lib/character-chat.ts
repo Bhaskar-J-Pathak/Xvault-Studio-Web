@@ -26,6 +26,8 @@ export interface CharacterPacket {
   previous_facts: CharacterFact[];
   /** Exact story-input digest; formatting-only edits need no new knowledge. */
   source_digest?: string;
+  current_fact_ids?: string[];
+  knowledge_scope?: "indexed";
 }
 export interface CharacterTurn {
   id: string;

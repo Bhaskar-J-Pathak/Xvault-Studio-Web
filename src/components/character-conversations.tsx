@@ -31,6 +31,7 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
   const [historyLoading, setHistoryLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [draft, setDraft] = useState("");
+  const [pendingPhase, setPendingPhase] = useState<"sending" | "memory" | "reply">("sending");
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [reportId, setReportId] = useState<string | null>(null);
@@ -68,11 +69,33 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
   useEffect(() => {
     if (!selectedId || !active) return;
     const controller = new AbortController();
+    let ownsResume = false;
     fetch(`/api/studio/characters/${selectedId}?projectId=${projectId}`, { signal: controller.signal })
-      .then(readResponse).then((data) => { setTurns(data.turns); setHasMore(data.hasMore); setOutreachEnabled(data.outreachEnabled !== false); })
+      .then(readResponse).then(async (data) => {
+        if (controller.signal.aborted) return;
+        setTurns(data.turns); setHasMore(data.hasMore); setOutreachEnabled(data.outreachEnabled !== false);
+        // Preparation is durable and can continue with this view closed.
+        void fetch(`/api/studio/characters/${selectedId}/prepare`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId }) }).catch(() => {});
+        if (data.pending && !busyRef.current) {
+          const saved = data.pending;
+          ownsResume = true; busyRef.current = true; setPending(saved.message); setPendingPhase("memory");
+          retryRef.current = { characterId: selectedId, message: saved.message, id: saved.id };
+          try {
+            const resumed = await sendCharacterMessage(`/api/studio/characters/${selectedId}/chat`, { projectId, requestId: saved.id, message: saved.message }, { resume: true, signal: controller.signal, onProgress: phase => { if (!controller.signal.aborted) setPendingPhase(phase); } });
+            if (controller.signal.aborted) return;
+            setTurns(current => current.some(turn => turn.id === resumed.turn.id) ? current : [...current, resumed.turn]);
+            if (resumed.access) setAccess(resumed.access);
+            retryRef.current = null;
+          } catch (err) {
+            if (!controller.signal.aborted) { setError(characterConnectionMessage(err)); setDraft(saved.message); }
+          } finally {
+            if (!controller.signal.aborted) { busyRef.current = false; setPending(null); }
+          }
+        }
+      })
       .catch((err) => { if (!controller.signal.aborted) setError(characterConnectionMessage(err)); })
       .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
-    return () => controller.abort();
+    return () => { controller.abort(); if (ownsResume) { busyRef.current = false; setPending(null); } };
   }, [projectId, selectedId, reload, active]);
 
   const missingUnreadIds = unread.filter((item) => item.projectId === projectId && item.characterId === selectedId && !turns.some((turn) => turn.id === item.id)).map((item) => item.id).join(",");
@@ -147,6 +170,7 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
     const message = draft.trim();
     if (!message || !selectedId || busyRef.current || exhausted || historyLoading) return;
     busyRef.current = true;
+    setPendingPhase("sending");
     setPending(message);
     setDraft("");
     setError("");
@@ -158,7 +182,7 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
     try {
       await beforeSend?.();
       stage = "request";
-      const data = await sendCharacterMessage(`/api/studio/characters/${selectedId}/chat`, { projectId, message, requestId });
+      const data = await sendCharacterMessage(`/api/studio/characters/${selectedId}/chat`, { projectId, message, requestId }, { onProgress: setPendingPhase });
       if (data.turn?.id !== requestId || typeof data.turn.reply !== "string" || !data.turn.reply.trim() || data.turn.user_text !== message) {
         throw new Error("The reply did not arrive completely. Your message is still here; please try sending again.");
       }
@@ -293,9 +317,9 @@ export default function CharacterConversations({ projectId, initialCharacterId, 
           </article>)}
           {pending && <div className="space-y-5">
             <div className="flex justify-end"><div className="character-author max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm leading-6">{pending}</div></div>
-            <div role="status" className="character-typing">
-              <span className="sr-only">{selected?.name ?? "Your character"} is typing</span>
-              <span aria-hidden="true" className="character-typing-dots"><span /><span /><span /></span>
+            <div role="status" className={pendingPhase === "reply" ? "character-typing" : "character-muted text-xs"}>
+              {pendingPhase === "reply" ? <><span className="sr-only">{selected?.name ?? "Your character"} is typing</span>
+              <span aria-hidden="true" className="character-typing-dots"><span /><span /><span /></span></> : <span>{pendingPhase === "sending" ? "Sending your message…" : "Syncing your latest writing… Your message is saved."}</span>}
             </div>
           </div>}
           <div ref={endRef} />

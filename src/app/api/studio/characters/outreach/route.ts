@@ -38,6 +38,8 @@ export async function POST(request: NextRequest) {
     const previous = previousPacket && stateResult.data?.story_revision === -1 ? { ...previousPacket, facts: [] } : previousPacket;
     const reusable = previous && isCharacterPacket(stateResult.data?.packet) && previous.name === entityResult.data.name && stateResult.data!.story_revision >= 0 &&
       (stateResult.data!.story_revision === snapshot.revision || previous.source_digest === characterStoryFingerprint(snapshot));
+    // Optional openings use only already-ready memory; they never rebuild the book.
+    if (!reusable) return Response.json({ skipped: true });
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const work = async () => {
