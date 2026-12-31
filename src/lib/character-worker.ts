@@ -6,6 +6,7 @@ import { generateCharacterReply, characterReplyAvailability, type CharacterSnaps
 import { characterTrialLimit, type CharacterTurn } from "./character-chat";
 import { characterFailureDetails } from "./character-chat-diagnostics";
 import { captureServerEvent } from "./posthog-server";
+import { CHARACTER_CHAT_ENABLED } from "./character-chat-feature";
 
 interface Work {
   id: string; kind: "memory" | "chat"; user_id: string; project_id: string; character_id: string;
@@ -26,6 +27,7 @@ export function isCharacterWorkerAuthorized(header: string | null) {
 
 /** Runs independently of the initiating browser; cron reclaims interrupted leases. */
 export async function runCharacterWorker(requestId?: string, budgetMs = 130000) {
+  if (!CHARACTER_CHAT_ENABLED) return { completed: 0 };
   const db = createServiceClient();
   const deadline = Date.now() + budgetMs;
   let completed = 0;

@@ -37,6 +37,7 @@ import { Check, ChevronDown, Coins, Crown, GripHorizontal, Loader2, Wand2, X, Pe
 import { usePostHog } from "posthog-js/react";
 import CoauthorPanel, { type PendingObservation } from "@/app/studio/[projectId]/_components/coauthor-panel";
 import CharacterPanel from "@/components/character-panel";
+import { CHARACTER_CHAT_ENABLED } from "@/lib/character-chat-feature";
 import { useCharacterInbox } from "@/components/character-inbox";
 import CoauthorSetup from "@/app/studio/[projectId]/_components/coauthor-setup";
 import GlobalChangePreview from "@/app/studio/[projectId]/_components/global-change-preview";
@@ -1229,12 +1230,12 @@ export default function ZenEditor({
               Share
             </button>
 
-            <button onClick={() => { setCharactersVisited(true); setCharactersOpen((value) => !value); }} title="Talk to your characters"
+            {CHARACTER_CHAT_ENABLED && <button onClick={() => { setCharactersVisited(true); setCharactersOpen((value) => !value); }} title="Talk to your characters"
               aria-label="Talk to your characters" aria-expanded={charactersOpen}
               className={`flex h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-[11px] font-medium transition-colors ${charactersOpen ? "bg-violet-500/15 text-violet-500" : "xv-chrome-btn"}`}>
               <MessageCircle size={14} /><span className="hidden xl:inline">Characters</span>
               {projectUnread.length > 0 && <span className="h-2 w-2 rounded-full bg-violet-500" aria-label="Unread character message" />}
-            </button>
+            </button>}
 
             {/* Co-author toggle — desktop only; mobile uses FAB */}
             <button
@@ -1609,7 +1610,7 @@ export default function ZenEditor({
       )}
 
       {/* ── Co-Author panel — always present when configured, just collapsible ── */}
-      {charactersVisited && <div className={charactersOpen ? "contents" : "hidden"}><CharacterPanel projectId={projectId} active={charactersOpen} onClose={() => setCharactersOpen(false)} beforeSend={async () => {
+      {CHARACTER_CHAT_ENABLED && charactersVisited && <div className={charactersOpen ? "contents" : "hidden"}><CharacterPanel projectId={projectId} active={charactersOpen} onClose={() => setCharactersOpen(false)} beforeSend={async () => {
         if (!saveNowRef.current) throw new Error("The editor is still loading. Please try again.");
         await saveNowRef.current();
       }} /></div>}

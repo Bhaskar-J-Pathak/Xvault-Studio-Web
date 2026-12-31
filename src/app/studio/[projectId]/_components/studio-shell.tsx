@@ -6,6 +6,7 @@ import StudioRetentionPrompts from "./studio-retention-prompts";
 import { CharacterInboxProvider, useCharacterInbox } from "@/components/character-inbox";
 import Link from "next/link";
 import { PanelLeftOpen } from "lucide-react";
+import { CHARACTER_CHAT_ENABLED } from "@/lib/character-chat-feature";
 
 interface Chapter {
   id: string;
@@ -54,6 +55,7 @@ function StudioShellContent({
   // A save only nudges the durable queue after a quiet period. The database
   // scheduler remains responsible if the tab closes before this timer fires.
   useEffect(() => {
+    if (!CHARACTER_CHAT_ENABLED) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const saved = (event: Event) => {
       const detail = (event as CustomEvent<{ projectId: string }>).detail;
@@ -142,7 +144,7 @@ function StudioShellContent({
           <span className="text-[13px] font-semibold text-[#1A1A1A] truncate tracking-tight">
             {projectTitle}
           </span>
-          {firstUnread && <Link href={`/studio/${firstUnread.projectId}/characters/${firstUnread.characterId}`} className="ml-auto shrink-0 rounded-full bg-violet-600 px-2.5 py-1 text-[11px] text-white" aria-label={`${unread.length} unread character messages`}>Messages · {unread.length}</Link>}
+          {CHARACTER_CHAT_ENABLED && firstUnread && <Link href={`/studio/${firstUnread.projectId}/characters/${firstUnread.characterId}`} className="ml-auto shrink-0 rounded-full bg-violet-600 px-2.5 py-1 text-[11px] text-white" aria-label={`${unread.length} unread character messages`}>Messages · {unread.length}</Link>}
         </div>
 
         <main className="flex-1 overflow-hidden">{children}</main>

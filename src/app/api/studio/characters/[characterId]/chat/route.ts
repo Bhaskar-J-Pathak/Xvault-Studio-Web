@@ -13,6 +13,7 @@ function workIsDue(work: { status: string; next_run_at?: string; lease_until?: s
   return due <= Date.now() && (work.status === "queued" || work.status === "running" && lease <= Date.now());
 }
 const messages: Record<string, string> = {
+  feature_disabled: "Character conversations are temporarily unavailable.",
   not_found: "Character not found.", request_conflict: "This request belongs to a different message. Please refresh.",
   busy: "Your previous character message is still being answered. It will appear here when ready.",
   trial_exhausted: "Your introductory conversations are complete. Subscribe to continue.",

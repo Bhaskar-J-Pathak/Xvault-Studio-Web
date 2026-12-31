@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { CHARACTER_CHAT_ENABLED } from "@/lib/character-chat-feature";
 
 interface UnreadCharacterMessage { id: string; projectId: string; characterId: string }
 interface Inbox {
@@ -18,6 +19,7 @@ export function CharacterInboxProvider({ projectId, children }: { projectId: str
   const lastAttempt = useRef(0);
   const generating = useRef(false);
   const refresh = useCallback(async () => {
+    if (!CHARACTER_CHAT_ENABLED) return;
     try {
       const response = await fetch(`/api/studio/characters/inbox?projectId=${projectId}`, { cache: "no-store" });
       if (!response.ok) return;
@@ -28,6 +30,7 @@ export function CharacterInboxProvider({ projectId, children }: { projectId: str
   const setConversationOpen = useCallback((open: boolean) => { conversationOpen.current = open; }, []);
 
   useEffect(() => {
+    if (!CHARACTER_CHAT_ENABLED) return;
     let disposed = false;
     lastAttempt.current = 0;
     lastActivity.current = Date.now();
