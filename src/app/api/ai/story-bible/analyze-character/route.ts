@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/story-bible/analyze-character
  *
@@ -10,11 +11,11 @@
 
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
-import { geminiGenerate } from "@/lib/ai";
+import { geminiGenerate, ANALYSIS_MODEL } from "@/lib/ai";
 import { lexicalToText } from "@/lib/chunking";
 import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate-limit";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -130,7 +131,7 @@ Analyze only from evidence in the text. Be specific and concrete — avoid vague
       "You extract precise character profiles from manuscript text. Output only valid JSON.",
       1500,
       true,
-      "gemini-2.5-flash"
+      ANALYSIS_MODEL
     );
   } catch (err) {
     await recordCreditFailure(user.id, "character_analysis", 2, "ai_generation", err);
@@ -180,3 +181,5 @@ Analyze only from evidence in the text. Be specific and concrete — avoid vague
   await commitRateLimit(user.id, createServiceClient(), 2, projectId, "character_analysis");
   return Response.json({ ok: true, profile });
 }
+
+export const POST = withAiRequest(handlePOST);

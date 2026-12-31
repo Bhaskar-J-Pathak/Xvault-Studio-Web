@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/coauthor/edit/apply
  *
@@ -14,7 +15,7 @@ import { createServerSupabaseClient } from "@/lib/auth";
 import { lexicalReplaceParagraphByIndex } from "@/lib/lexical-replace";
 import type { ParagraphEdit } from "../analyze/route";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -97,3 +98,5 @@ export async function POST(request: NextRequest) {
 
   return Response.json({ ok: true, applied, skipped });
 }
+
+export const POST = withAiRequest(handlePOST);

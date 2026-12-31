@@ -169,21 +169,31 @@ export function buildEntitySummary(
   threads: ExistingThread[],
   relationships: ExistingRelationship[] = [],
   priorChapterSummaries: string = "",
+  focusText: string = "",
 ): string {
   if (entities.length === 0 && threads.length === 0 && !priorChapterSummaries) {
     return "EMPTY — this is the first extraction for this project.";
   }
 
-  const nameRegistry = entities.map((e) => `"${e.name}"`).join(", ");
+  // The manuscript is still processed in full, chunk by chunk. Only repeated
+  // background graph context is bounded; prefer entities present in this chunk.
+  const focus = focusText.toLocaleLowerCase();
+  const ranked = entities.map((entity, index) => ({ entity, index,
+    relevant: focus.includes(entity.name.toLocaleLowerCase()) }))
+    .sort((a, b) => Number(b.relevant) - Number(a.relevant) || a.index - b.index);
+  const nameRegistry = entities.map((e) => `"${e.name.slice(0, 160)}"`).join(", ").slice(0, 24000);
   const registryLine = `REGISTERED NAMES (copy exactly for is_update=true): ${nameRegistry || "None yet"}`;
 
   const byType: Record<string, string[]> = {};
-  for (const e of entities) {
+  let detailCharacters = 0;
+  for (const { entity: e } of ranked) {
     const attrs = Object.entries(e.attributes ?? {})
       .slice(0, 10)
       .map(([k, v]) => `${k}=${String(v).slice(0, 240)}`)
       .join(",");
     const entry = `${e.name.replace(/\s+/g, "_")}[${attrs}]`;
+    if (detailCharacters + entry.length > 24000) continue;
+    detailCharacters += entry.length;
     byType[e.type] = [...(byType[e.type] ?? []), entry];
   }
 
@@ -198,7 +208,7 @@ export function buildEntitySummary(
   if (relationships.length > 0) {
     const relStr = relationships
       .slice(0, 20)
-      .map((r) => `${r.source} (${r.label}) ${r.target}`)
+      .map((r) => `${r.source.slice(0, 160)} (${r.label.slice(0, 160)}) ${r.target.slice(0, 160)}`)
       .join(" | ");
     lines.push(`KnownRelationships: ${relStr}`);
   }
@@ -209,12 +219,12 @@ export function buildEntitySummary(
         (t, i) =>
           `[${i + 1}]${JSON.stringify(t.description.replace(/\s+/g, " ").slice(0, 160))}(${t.status},ch${t.last_seen_chapter_number})`,
       )
-      .join(" ");
+      .join(" ").slice(0, 8000);
     lines.push(`OpenThreads: ${threadStr}`);
   }
 
   if (priorChapterSummaries.trim()) {
-    lines.push(`\nPRIOR ESTABLISHED STORY EVENTS & TIMELINE:\n${priorChapterSummaries.trim()}`);
+    lines.push(`\nPRIOR ESTABLISHED STORY EVENTS & TIMELINE:\n${priorChapterSummaries.trim().slice(0, 12000)}`);
   }
 
   return lines.join("\n");

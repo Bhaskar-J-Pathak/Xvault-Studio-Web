@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/coauthor/global-change
  *
@@ -12,7 +13,7 @@
 
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
-import { geminiGenerate } from "@/lib/ai";
+import { geminiGenerate, ANALYSIS_MODEL } from "@/lib/ai";
 import { lexicalToText } from "@/lib/chunking";
 import { phraseExistsInLexical } from "@/lib/lexical-replace";
 import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate-limit";
@@ -42,7 +43,7 @@ export interface ChangePlan {
   summary: string;
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -144,7 +145,7 @@ If nothing needs changing, return empty arrays and explain in summary.`;
       "You analyze manuscripts and return precise, structured change plans as valid JSON. Never hallucinate text — only quote verbatim passages.",
       16384,
       true,
-      "gemini-2.5-flash"
+      ANALYSIS_MODEL
     );
   } catch (err) {
     await recordCreditFailure(user.id, "global_change", 3, "ai_generation", err);
@@ -234,3 +235,5 @@ If nothing needs changing, return empty arrays and explain in summary.`;
   await commitRateLimit(user.id, createServiceClient(), 3, projectId, "global_change");
   return Response.json({ ok: true, plan: result, remaining });
 }
+
+export const POST = withAiRequest(handlePOST);

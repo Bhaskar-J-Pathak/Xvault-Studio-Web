@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/coauthor/chat
  *
@@ -10,7 +11,7 @@
 
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
-import { geminiChat } from "@/lib/ai";
+import { geminiChat, COAUTHOR_MODEL } from "@/lib/ai";
 import { assembleCoauthorContext, saveCoauthorMessages } from "@/lib/coauthor-context";
 import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate-limit";
 
@@ -59,7 +60,7 @@ function isLikelyProseRequest(message: string): boolean {
   return PROSE_REQUEST_PATTERNS.some((p) => p.test(message));
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -182,7 +183,7 @@ What were you thinking for this scene? Tell me the idea and I can help you shape
       message.trim(),
       systemPrompt,
       600,
-      "gemini-2.5-flash"
+      COAUTHOR_MODEL
     );
   } catch (err) {
     await recordCreditFailure(user.id, "coauthor_chat", 1, "ai_generation", err);
@@ -216,3 +217,5 @@ What were you thinking for this scene? Tell me the idea and I can help you shape
 
   return Response.json({ ok: true, reply, messageType, remaining, ...savedIds });
 }
+
+export const POST = withAiRequest(handlePOST);

@@ -259,18 +259,16 @@ export default function WorldBoardView({
 
   /**
    * Estimate credit cost for re-extraction.
-   * 4 credits per Gemini 2.5 Pro call; each call processes up to 5000 words.
+   * Each chapter is chunked separately, at 4 credits per 5000-word chunk.
    */
   function estimateReextractCredits(scope: "project" | string): number {
     const CHUNK_WORDS    = 5000;
     const CREDITS_CHUNK  = 4;
-    let totalWords = 0;
-    if (scope === "project") {
-      totalWords = chapters.reduce((sum, ch) => sum + (ch.word_count ?? 0), 0);
-    } else {
-      totalWords = chapters.find((c) => c.id === scope)?.word_count ?? 0;
-    }
-    return Math.max(1, Math.ceil(totalWords / CHUNK_WORDS)) * CREDITS_CHUNK;
+    const selected = scope === "project" ? chapters : chapters.filter((ch) => ch.id === scope);
+    return selected.reduce((sum, ch) => {
+      const words = ch.word_count ?? 0;
+      return sum + (words < 50 ? 0 : Math.ceil(words / CHUNK_WORDS) * CREDITS_CHUNK);
+    }, 0);
   }
 
   const estimatedCredits = estimateReextractCredits(resetScope);

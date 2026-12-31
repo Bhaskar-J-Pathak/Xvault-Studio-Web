@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/worldboard/reextract
  *
@@ -60,7 +61,7 @@ function lexicalToText(content: unknown): string {
 
 // ── Route handler ─────────────────────────────────────────────────────────────
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
@@ -228,7 +229,10 @@ export async function POST(request: NextRequest) {
 
       const priorSummaries = (allChapters ?? [])
         .filter((c: any) => c.position < chapter.position && c.summary)
-        .map((c: any) => `Chapter ${c.position + 1} (${c.title}): ${c.summary}`)
+        // Use nearby chronology instead of resending every previous chapter on
+        // every chunk. Original chapters and stored summaries remain intact.
+        .slice(-6)
+        .map((c: any) => `Chapter ${c.position + 1} (${c.title}): ${String(c.summary).slice(0, 1800)}`)
         .join("\n");
 
       const summary = buildEntitySummary(
@@ -236,6 +240,7 @@ export async function POST(request: NextRequest) {
         openThreads ?? [],
         cleanRels,
         priorSummaries,
+        chunk,
       );
       const prompt = buildExtractionPrompt(chunk, summary);
 
@@ -398,3 +403,4 @@ export async function POST(request: NextRequest) {
     remaining,
   });
 }
+export const POST = withAiRequest(handlePOST);

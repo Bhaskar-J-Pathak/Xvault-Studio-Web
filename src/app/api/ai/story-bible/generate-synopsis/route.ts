@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/story-bible/generate-synopsis
  *
@@ -10,10 +11,10 @@
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
-import { geminiGenerate } from "@/lib/ai";
+import { geminiGenerate, STORY_BIBLE_MODEL } from "@/lib/ai";
 import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate-limit";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -98,7 +99,7 @@ Be specific — use character names and concrete events. Present tense. No edito
       "You write compelling, specific Story Bible synopses. Output only the synopsis — no preamble or labels.",
       2048,
       false,
-      "gemini-2.5-flash"
+      STORY_BIBLE_MODEL
     );
   } catch (err) {
     await recordCreditFailure(user.id, "story_synopsis", 2, "ai_generation", err);
@@ -126,3 +127,5 @@ Be specific — use character names and concrete events. Present tense. No edito
   await commitRateLimit(user.id, createServiceClient(), 2, projectId, "story_synopsis");
   return Response.json({ ok: true, synopsis });
 }
+
+export const POST = withAiRequest(handlePOST);

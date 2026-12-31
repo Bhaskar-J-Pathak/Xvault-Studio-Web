@@ -23,7 +23,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { geminiGenerate } from "./ai";
+import { geminiGenerate, COAUTHOR_MODEL } from "./ai";
 import { lexicalToText } from "./chunking";
 import { validateContinuityCandidates } from "./continuity-validation";
 
@@ -339,7 +339,7 @@ Never use em-dashes (—).`;
 
   let parsed: { fixed?: unknown; already_raised?: unknown; mention?: unknown; same_as_mentioned?: unknown; message?: unknown };
   try {
-    const raw = await geminiGenerate(prompt, systemPrompt, 1200, true, "gemini-2.5-flash");
+    const raw = await geminiGenerate(prompt, systemPrompt, 1200, true, COAUTHOR_MODEL);
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
     parsed = JSON.parse(raw.slice(start, end + 1));

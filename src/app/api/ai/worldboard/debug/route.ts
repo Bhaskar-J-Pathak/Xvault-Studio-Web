@@ -21,6 +21,10 @@ import {
 } from "@/lib/extraction";
 
 export async function POST(request: NextRequest) {
+  // Diagnostic generation bypasses normal quotas; keep it off in deployments.
+  if (process.env.NODE_ENV !== "development") {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
   // ── Auth ────────────────────────────────────────────────────────────────────
   const supabase = await createServerSupabaseClient();
   const {

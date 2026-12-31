@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/story-bible/summarize
  *
@@ -11,11 +12,11 @@
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
-import { geminiGenerate } from "@/lib/ai";
+import { geminiGenerate, STORY_BIBLE_MODEL } from "@/lib/ai";
 import { lexicalToText } from "@/lib/chunking";
 import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate-limit";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   let body: { chapterId: string; projectId: string; force?: boolean; manual?: boolean };
   try {
     body = await request.json();
@@ -111,7 +112,7 @@ Use short paragraphs. Be specific and factual, past tense, no editorializing, no
       "You write concise, factual Story Bible chapter summaries. Output only the summary — no preamble.",
       1024,
       false,
-      "gemini-2.5-flash"
+      STORY_BIBLE_MODEL
     );
   } catch (err) {
     if (billable) await recordCreditFailure(user.id, "story_bible_summary", 1, "ai_generation", err);
@@ -146,3 +147,5 @@ Use short paragraphs. Be specific and factual, past tense, no editorializing, no
 
   return Response.json({ ok: true, summary, wordCount });
 }
+
+export const POST = withAiRequest(handlePOST);

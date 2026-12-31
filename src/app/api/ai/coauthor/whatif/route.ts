@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/coauthor/whatif
  *
@@ -17,11 +18,11 @@
 
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
-import { geminiGenerate } from "@/lib/ai";
+import { geminiGenerate, PROSE_MODEL } from "@/lib/ai";
 import { assembleCoauthorContext } from "@/lib/coauthor-context";
 import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate-limit";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -106,7 +107,7 @@ Write 2–3 short branches exploring this scenario. Each branch shows what happe
 
   let raw: string;
   try {
-    raw = await geminiGenerate(userPrompt, systemPrompt, 900, false, "gemini-2.5-flash");
+    raw = await geminiGenerate(userPrompt, systemPrompt, 900, false, PROSE_MODEL);
   } catch (err) {
     await recordCreditFailure(user.id, "what_if", 1, "ai_generation", err);
     console.error("[whatif] AI failed:", err);
@@ -155,3 +156,5 @@ Write 2–3 short branches exploring this scenario. Each branch shows what happe
   await commitRateLimit(user.id, createServiceClient(), 1, projectId, "what_if");
   return Response.json({ ok: true, branches: branches.slice(0, 3), remaining });
 }
+
+export const POST = withAiRequest(handlePOST);

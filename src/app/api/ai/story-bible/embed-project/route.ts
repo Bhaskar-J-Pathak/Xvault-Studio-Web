@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/story-bible/embed-project
  *
@@ -27,7 +28,7 @@ async function embedBatch(texts: string[]): Promise<(number[] | null)[]> {
   return results;
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -109,6 +110,7 @@ export async function POST(request: NextRequest) {
     // were updated in place by the bulk upsert above.
     const { error: staleDeleteError } = await supabase.from("story_chunks")
       .delete()
+      .eq("project_id", projectId)
       .eq("chapter_id", chapter.id)
       .gte("chunk_index", chunks.length);
     if (staleDeleteError) continue;
@@ -125,3 +127,5 @@ export async function POST(request: NextRequest) {
 
   return Response.json({ ok: true, chaptersEmbedded });
 }
+
+export const POST = withAiRequest(handlePOST);

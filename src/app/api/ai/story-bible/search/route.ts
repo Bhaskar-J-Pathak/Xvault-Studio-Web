@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/story-bible/search
  *
@@ -12,7 +13,7 @@ import { NextRequest } from "next/server";
 import { createServerSupabaseClient } from "@/lib/auth";
 import { geminiEmbed } from "@/lib/ai";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -30,9 +31,17 @@ export async function POST(request: NextRequest) {
   }
 
   const { projectId, query, excludeChapterId, limit = 4 } = body;
-  if (!projectId || !query?.trim()) {
+  if (typeof projectId !== "string" || typeof query !== "string" || !projectId || !query.trim()) {
     return Response.json({ error: "Missing fields" }, { status: 400 });
   }
+
+  // Reject unowned projects before incurring an embedding-provider charge.
+  const { data: project, error: projectError } = await supabase.from("projects")
+    .select("id").eq("id", projectId).eq("user_id", user.id).maybeSingle();
+  if (projectError) return Response.json({ error: "Could not verify project" }, { status: 500 });
+  if (!project) return Response.json({ error: "Not found" }, { status: 404 });
+  const resultLimit = typeof limit === "number" && Number.isFinite(limit)
+    ? Math.min(8, Math.max(1, Math.trunc(limit))) : 4;
 
   // Embed the query (cap at 1000 chars to control cost)
   let queryEmbedding: number[];
@@ -49,7 +58,7 @@ export async function POST(request: NextRequest) {
     {
       p_project_id:         projectId,
       p_embedding:          `[${queryEmbedding.join(",")}]`,
-      p_limit:              limit,
+      p_limit:              resultLimit,
       p_exclude_chapter_id: excludeChapterId ?? null,
     }
   );
@@ -82,3 +91,5 @@ export async function POST(request: NextRequest) {
 
   return Response.json({ ok: true, results });
 }
+
+export const POST = withAiRequest(handlePOST);

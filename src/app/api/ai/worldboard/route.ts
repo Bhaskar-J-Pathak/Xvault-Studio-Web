@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/worldboard
  *
@@ -23,7 +24,7 @@ import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate
 import { recordContinuityNote } from "@/lib/coauthor-continuity";
 import { CREDITS } from "@/lib/supabase";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   // ── Auth ────────────────────────────────────────────────────────────────────
   const supabase = await createServerSupabaseClient();
   const {
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
   ]);
 
   // ── Build prompt (compact summary + delta text) ────────────────────────────
-  const summary = buildEntitySummary(existingEntities ?? [], openThreads ?? []);
+  const summary = buildEntitySummary(existingEntities ?? [], openThreads ?? [], [], "", deltaText);
   const prompt  = buildExtractionPrompt(deltaText, summary);
 
   // ── Run structured extraction ─────────────────────────────────────────────
@@ -184,3 +185,5 @@ export async function POST(request: NextRequest) {
     remaining,
   });
 }
+
+export const POST = withAiRequest(handlePOST);

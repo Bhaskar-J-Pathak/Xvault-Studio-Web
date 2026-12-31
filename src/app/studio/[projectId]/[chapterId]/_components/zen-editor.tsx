@@ -170,7 +170,11 @@ function ExtractionPlugin({
   onStatusRef.current = onStatusChange;
 
   useEffect(() => {
-    return editor.registerUpdateListener(({ editorState }) => {
+    const unregister = editor.registerUpdateListener(({ editorState }) => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
       const wc    = countWords(editorState);
       const delta = wc - lastExtractedRef.current;
 
@@ -179,25 +183,22 @@ function ExtractionPlugin({
         : EXTRACTION_WORD_THRESHOLD;
       if (delta < threshold || extractingRef.current) return;
 
-      if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(async () => {
+        timerRef.current = null;
         if (extractingRef.current) return;
-        extractingRef.current = true;
-        onStatusRef.current("extracting");
 
         let fullText = "";
-        editorState.read(() => {
+        editor.getEditorState().read(() => {
           fullText = $getRoot().getTextContent().trim();
         });
 
         const words      = fullText ? fullText.split(/\s+/) : [];
         const deltaWords = words.slice(lastExtractedRef.current);
 
-        if (deltaWords.length < 50) {
-          extractingRef.current = false;
-          onStatusRef.current("idle");
-          return;
-        }
+        if (deltaWords.length < threshold) return;
+
+        extractingRef.current = true;
+        onStatusRef.current("extracting");
 
         for (let i = 0; i < deltaWords.length; i += EXTRACTION_CHUNK_SIZE) {
           const chunk = deltaWords.slice(i, i + EXTRACTION_CHUNK_SIZE).join(" ");
@@ -232,6 +233,11 @@ function ExtractionPlugin({
         onStatusRef.current("idle");
       }, 3000);
     });
+    return () => {
+      unregister();
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = null;
+    };
   }, [editor, projectId, chapterId, chapterNumber]);
 
   return null;

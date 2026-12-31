@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/story-bible/embed
  *
@@ -28,7 +29,7 @@ async function embedBatch(texts: string[]): Promise<(number[] | null)[]> {
   return results;
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest) {
   const { data: existingChunks, error: existingError } = await supabase
     .from("story_chunks")
     .select("id, chunk_index, content")
+    .eq("project_id", projectId)
     .eq("chapter_id", chapterId);
 
   if (existingError) {
@@ -79,6 +81,7 @@ export async function POST(request: NextRequest) {
       const { error: deleteError } = await supabase
         .from("story_chunks")
         .delete()
+        .eq("project_id", projectId)
         .eq("chapter_id", chapterId);
       if (deleteError) {
         return Response.json({ error: "Could not clear the old story index" }, { status: 500 });
@@ -144,6 +147,7 @@ export async function POST(request: NextRequest) {
     const { error: deleteError } = await supabase
       .from("story_chunks")
       .delete()
+      .eq("project_id", projectId)
       .in("id", staleIds);
     if (deleteError) {
       return Response.json({ error: "The new story index was saved, but old chunks could not be removed" }, { status: 500 });
@@ -166,3 +170,5 @@ export async function POST(request: NextRequest) {
     wordCount: words.length,
   });
 }
+
+export const POST = withAiRequest(handlePOST);

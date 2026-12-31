@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { createDodoClient, getCheckoutBaseUrl, getDodoEnvironment } from "@/lib/dodo";
+import { createServiceClient } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -89,8 +90,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  // Create a pending order
-  const { data: order, error: orderErr } = await supabase
+  // Payment state is server-owned; authenticated clients have read-only access.
+  const service = createServiceClient();
+  const { data: order, error: orderErr } = await service
     .from("orders")
     .insert({
       user_id: user.id,
@@ -123,7 +125,7 @@ export async function POST(req: NextRequest) {
       metadata: { orderId: order.id, userId: user.id, planPurchased },
     });
 
-    const { error: orderUpdateError } = await supabase
+    const { error: orderUpdateError } = await service
       .from("orders")
       .update({
         checkout_url: session.checkout_url,
@@ -138,7 +140,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ checkoutUrl: session.checkout_url });
   } catch (err) {
     console.error("checkout:session_create_failed", { orderId: order.id, error: err });
-    const { error: failedUpdateError } = await supabase.from("orders").update({ status: "failed" }).eq("id", order.id);
+    const { error: failedUpdateError } = await service.from("orders").update({ status: "failed" }).eq("id", order.id);
     if (failedUpdateError) console.error("checkout:mark_failed_error", { orderId: order.id, error: failedUpdateError });
     return NextResponse.json({ error: "Could not start checkout" }, { status: 500 });
   }

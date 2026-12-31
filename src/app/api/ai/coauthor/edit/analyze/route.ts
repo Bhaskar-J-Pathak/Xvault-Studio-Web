@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/coauthor/edit/analyze
  *
@@ -12,7 +13,7 @@
 
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
-import { geminiGenerate } from "@/lib/ai";
+import { geminiGenerate, PROSE_MODEL } from "@/lib/ai";
 import { lexicalGetParagraphs } from "@/lib/lexical-replace";
 import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate-limit";
 
@@ -30,7 +31,7 @@ export interface EditPlan {
   summary:      string;
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -129,7 +130,7 @@ If nothing genuinely needs editing, return { "edits": [], "summary": "Prose is a
       "You are a precise line editor. You only quote paragraph text verbatim. You never change meaning. You return valid JSON only.",
       16000,
       true,
-      "gemini-2.5-flash"
+      PROSE_MODEL
     );
   } catch (err) {
     await recordCreditFailure(user.id, "chapter_edit_analysis", 3, "ai_generation", err);
@@ -192,3 +193,5 @@ If nothing genuinely needs editing, return { "edits": [], "summary": "Prose is a
   await commitRateLimit(user.id, serviceClient, 3, projectId, "chapter_edit_analysis");
   return Response.json({ ok: true, plan, remaining });
 }
+
+export const POST = withAiRequest(handlePOST);

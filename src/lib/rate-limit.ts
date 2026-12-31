@@ -2,8 +2,8 @@
  * Server-side rate limiting utilities.
  * All functions require the SERVICE-ROLE client — never call from the browser.
  *
- * Usage pattern (Option B — check then commit):
- *   1. checkRateLimit() before the AI call — validates quota, no deduction yet.
+ * Usage pattern (hold existing credits, then commit):
+ *   1. checkRateLimit() before the AI call — atomically holds existing credits, no deduction yet.
  *   2. commitRateLimit() after a successful AI response — deducts the credits.
  *
  * If the AI call fails, commitRateLimit is never called and no credits are lost.
@@ -13,6 +13,7 @@ import { captureServerEvent, classifyAnalyticsError } from "@/lib/posthog-server
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RateLimitResult } from "@/types/database";
 
+import { aiRequestContext, ensureAiAdmission } from "@/lib/ai-request";
 import { isContestEnabled } from "@/lib/contest";
 export async function recordCreditFailure(
   userId: string,
@@ -32,7 +33,7 @@ export async function recordCreditFailure(
 }
 
 /**
- * Read-only quota check. No credits are deducted.
+ * Atomically hold existing credits while this request runs. No credits are deducted yet.
  * Returns RateLimitResult — { allowed: true, remaining } or { allowed: false, reason }.
  */
 export async function checkAiQuota(
@@ -46,7 +47,10 @@ export async function checkAiQuota(
     p_credits: credits,
     ...(isContestEnabled() && projectId ? { p_project_id: projectId } : {}),
   };
-  const { data, error } = await client.rpc("check_ai_quota", params);
+  const context = aiRequestContext();
+  if (!context || context.userId !== userId) throw new Error("Missing quota admission context");
+  await ensureAiAdmission();
+  const { data, error } = await client.rpc("reserve_ai_credits", { ...params, p_operation_id: context.id });
 
   if (error) {
     throw new Error(`Quota check RPC failed: ${error.message}`);
@@ -58,7 +62,7 @@ export async function checkAiQuota(
 /**
  * Deducts credits after a successful AI response.
  * Should only be called once the AI has returned a valid result.
- * Errors are logged but not re-thrown — the user already received their response.
+ * Errors stop further work in bulk operations and are recorded for reconciliation.
  */
 export async function commitAiRequest(
   userId: string,
@@ -72,12 +76,14 @@ export async function commitAiRequest(
     p_credits: credits,
     ...(isContestEnabled() && projectId ? { p_project_id: projectId } : {}),
   };
-  const { data, error } = await client.rpc("commit_ai_request", params);
+  const context = aiRequestContext();
+  if (!context || context.userId !== userId) throw new Error("Missing quota admission context");
+  const { data, error } = await client.rpc("commit_reserved_ai_credits", { ...params, p_operation_id: context.id });
 
   if (error) {
     await recordCreditFailure(userId, feature, credits, "credit_commit", error);
-    console.error("[rate-limit] commit_ai_request failed (credits not deducted):", error.message);
-    return;
+    console.error("[rate-limit] Credit commit failed:", error.message);
+    throw new Error("Could not finalize AI credits");
   }
 
   const topupCreditsSpent = typeof data?.topup_spent === "number" ? data.topup_spent : 0;
@@ -91,7 +97,7 @@ export async function commitAiRequest(
 }
 
 /**
- * Convenience wrapper for API route handlers — quota check only.
+ * Convenience wrapper for API route handlers — atomic credit hold.
  * Returns `{ block, remaining }`.
  * - `block` is a 429 Response if the user is over their limit, otherwise null.
  * - `remaining` is the credits left after this operation (based on the check).
@@ -141,7 +147,7 @@ export async function checkRateLimit(
 
 /**
  * Convenience wrapper to commit credits after a successful AI call.
- * Errors are swallowed and logged — never fails the request.
+ * Errors stop further provider work and are recorded for reconciliation.
  */
 export async function commitRateLimit(
   userId: string,

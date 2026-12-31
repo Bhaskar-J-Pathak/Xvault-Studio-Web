@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/coauthor/suggest
  *
@@ -19,7 +20,7 @@
 
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
-import { geminiGenerate } from "@/lib/ai";
+import { geminiGenerate, PROSE_MODEL } from "@/lib/ai";
 import { assembleCoauthorContext } from "@/lib/coauthor-context";
 import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate-limit";
 
@@ -76,7 +77,7 @@ function hasCollapsedParagraphs(text: string): boolean {
   return wordCount > 120 && dialogueMarks >= 4 && !/\n\s*\n/.test(text);
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -331,7 +332,7 @@ Read the join between the existing text and your first sentence. Complete an unf
 
 OUTPUT RULE: Output ONLY the story prose — zero preamble, zero labels, zero meta-commentary. The output will be inserted directly into the manuscript.`;
 
-  const proseModel = process.env.PROSE_MODEL ?? "gemini-2.5-flash";
+  const proseModel = PROSE_MODEL;
   const thinkingBudget = proseModel.startsWith("gemini-3") ? undefined : 768;
   const thinkingLevel = proseModel.startsWith("gemini-3") ? "low" as const : undefined;
   // Gemini 3 counts reasoning against this limit. Reserve room so planning does
@@ -404,3 +405,5 @@ ${suggestion}
   await commitRateLimit(user.id, createServiceClient(), 1, projectId, "prose_suggestion");
   return Response.json({ ok: true, suggestion, remaining, length: proseLength });
 }
+
+export const POST = withAiRequest(handlePOST);

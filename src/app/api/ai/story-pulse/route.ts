@@ -1,6 +1,7 @@
+import { withAiRequest } from "@/lib/ai-request";
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
-import { geminiGenerate } from "@/lib/ai";
+import { geminiGenerate, ANALYSIS_MODEL } from "@/lib/ai";
 import { checkRateLimit, commitRateLimit, recordCreditFailure } from "@/lib/rate-limit";
 
 export const maxDuration = 300;
@@ -48,7 +49,7 @@ function parseObservations(raw: string): PulseObservation[] | null {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -111,7 +112,7 @@ Rules:
 
     let raw: string;
     try {
-      raw = await geminiGenerate(prompt, "You are a careful fiction continuity analyst. Output valid JSON only.", 4096, true, "gemini-2.5-flash");
+      raw = await geminiGenerate(prompt, "You are a careful fiction continuity analyst. Output valid JSON only.", 4096, true, ANALYSIS_MODEL);
     } catch (error) {
       await recordCreditFailure(user.id, "story_pulse", 1, "ai_generation", error);
       console.error(`[story-pulse] AI failed for ${chapter.title}:`, error);
@@ -160,3 +161,5 @@ Rules:
 
   return Response.json({ ok: true, chaptersAnalyzed: usable.length, observations: saved, remaining });
 }
+
+export const POST = withAiRequest(handlePOST);

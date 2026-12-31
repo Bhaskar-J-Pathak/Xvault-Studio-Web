@@ -42,6 +42,9 @@ export async function POST(request: NextRequest) {
 
     const payment = await dodo.payments.retrieve(paymentId);
     if (payment.status !== "succeeded") return NextResponse.json({ status: payment.status ?? "pending" });
+    if (payment.metadata?.userId !== user.id || payment.metadata?.orderId !== order.id) {
+      return NextResponse.json({ error: "Payment does not belong to this order" }, { status: 409 });
+    }
     const purchasedProduct = payment.product_cart?.[0]?.product_id;
     if (!purchasedProduct || purchasedProduct !== order.product_id) {
       return NextResponse.json({ error: "Payment product does not match order" }, { status: 409 });

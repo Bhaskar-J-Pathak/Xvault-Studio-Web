@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/coauthor/observe
  *
@@ -10,11 +11,11 @@
 
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient } from "@/lib/auth";
-import { geminiGenerate } from "@/lib/ai";
+import { geminiGenerate, ANALYSIS_MODEL } from "@/lib/ai";
 import { assembleCoauthorContext } from "@/lib/coauthor-context";
 import { recordContinuityNote, runContinuityCheckIn } from "@/lib/coauthor-continuity";
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -149,7 +150,7 @@ If there IS a specific problem, describe the exact conflicting details and where
       systemPrompt,
       200,
       false,
-      "gemini-2.5-flash"
+      ANALYSIS_MODEL
     );
   } catch (err) {
     console.error("[coauthor/observe] AI failed:", err);
@@ -174,3 +175,5 @@ If there IS a specific problem, describe the exact conflicting details and where
     id: checked.id, created_at: checked.created_at,
   });
 }
+
+export const POST = withAiRequest(handlePOST);

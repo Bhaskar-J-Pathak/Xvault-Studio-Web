@@ -14,6 +14,7 @@
  * }
  */
 
+import { createHmac } from "node:crypto";
 import { NextRequest } from "next/server";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/auth";
 import { sendFeedbackNotification } from "@/lib/email";
@@ -38,11 +39,18 @@ export async function POST(request: NextRequest) {
     expectation?: string;
   };
   try {
-    body = await request.json();
+    const raw = await request.text();
+    if (Buffer.byteLength(raw, "utf8") > 20000) return Response.json({ error: "Feedback is too large" }, { status: 413 });
+    body = JSON.parse(raw);
   } catch {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+    ["mood", "page", "kind", "loved", "broke", "bugs", "wishlist", "message", "expectation"]
+      .some(key => { const value = (body as Record<string, unknown>)[key]; return value !== undefined && typeof value !== "string"; })) {
+    return Response.json({ error: "Invalid feedback fields" }, { status: 400 });
+  }
   const { mood, page } = body;
   const kind = body.kind ?? "general";
 
@@ -90,30 +98,22 @@ export async function POST(request: NextRequest) {
 
   const serviceClient = createServiceClient();
 
-  // Rate limit: 5 submissions per hour per authenticated user
-  if (userId) {
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { count } = await serviceClient
-      .from("feedback")
-      .select("*", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .gt("created_at", oneHourAgo);
-    if ((count ?? 0) >= 5) {
-      return Response.json({ error: "Too many feedback submissions" }, { status: 429 });
-    }
-  }
-
-  const { error } = await serviceClient.from("feedback").insert({
-    user_id: userId,
-    mood,
-    text:    text ?? null,
-    page:    page || null,
+  // Vercel supplies this header; never trust a caller-provided forwarding chain.
+  // Other hosts share an anonymous bucket unless they supply a trusted adapter.
+  const address = process.env.VERCEL ? request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() : null;
+  const actorHash = createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY!)
+    .update(userId ? `feedback:user:${userId}` : `feedback:anonymous:${address || "unknown"}`).digest("hex");
+  const { data: admission, error } = await serviceClient.rpc("submit_feedback", {
+    p_actor_hash: actorHash, p_user_id: userId, p_mood: mood,
+    p_text: text, p_page: page || null,
   });
 
   if (error) {
     console.error("[feedback] Insert failed:", error.message);
     return Response.json({ error: "Failed to save feedback" }, { status: 500 });
   }
+
+  if (!admission?.allowed) return Response.json({ error: "Too many feedback submissions" }, { status: 429 });
 
   // Email notification only when there's at least one answered question
   if (loved || broke || bugs || wishlist || message) {

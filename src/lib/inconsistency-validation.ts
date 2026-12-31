@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { geminiGenerate } from "./ai";
+import { geminiGenerate, ANALYSIS_MODEL } from "./ai";
 import { lexicalToText } from "./chunking";
 import type { ExtractionResult, ExtractedInconsistency } from "./extraction";
 
@@ -26,7 +26,7 @@ Confirm a real conflict when two explicit reliable source claims are incompatibl
 A quote saying that an old PROFILE or graph called someone eleven is evidence about a profile, not independent evidence of their true age. Classify it as profile and do not confirm it. Corrective birthday dialogue outweighs that ungrounded label. For dialogue, use verified_dialogue ONLY if the surrounding narration independently confirms the statement as true.
 If only the found quote exists, or chronology/reliability is uncertain, omit the candidate. Never invent or quote the candidate as manuscript evidence.
 For multiple candidates describing the same entity, attribute and underlying conflict in this scene, return ONE representative. If none qualify, return {"confirmed":[]}.`,
-      3000, true, "gemini-2.5-flash", 1024,
+      3000, true, ANALYSIS_MODEL, 1024,
     );
     const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
     if (!Array.isArray(parsed.confirmed)) return [];

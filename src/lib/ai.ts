@@ -3,6 +3,7 @@
  * Never import this file in client components.
  */
 
+import { beforeAiCall, recordAiUsage } from "@/lib/ai-request";
 import { GoogleAuth } from "google-auth-library";
 
 // ---------------------------------------------------------------------------
@@ -34,13 +35,26 @@ function withFictionContext(systemPrompt?: string) {
   return [FICTION_CONTEXT_SYSTEM, systemPrompt].filter(Boolean).join("\n\n");
 }
 
-// Server-only model switches. Defaults preserve current production behaviour,
-// while deployment settings can migrate models without another code release.
-export const WORLDBOARD_MODEL = process.env.WORLDBOARD_MODEL?.trim() || "gemini-2.5-pro";
-// Model for the background extraction that runs while the writer types. Defaults to
-// WORLDBOARD_MODEL. Point it at a Flash model to make live updates much faster, and keep
-// the Pro model for full re-extractions.
-export const WORLDBOARD_LIVE_MODEL = process.env.WORLDBOARD_LIVE_MODEL?.trim() || WORLDBOARD_MODEL;
+// Server-only model switches. Full scans use Flash for continuity reasoning;
+// automatic updates use Flash-Lite. See supabase/WORLDBOARD_COST_REVIEW.md.
+export const WORLDBOARD_MODEL = process.env.WORLDBOARD_MODEL?.trim() || "gemini-3.8-flash";
+// Keep automatic updates independent of the full-scan model: selecting Pro for a
+// deliberate rebuild must not silently upgrade every background extraction.
+export const WORLDBOARD_LIVE_MODEL = process.env.WORLDBOARD_LIVE_MODEL?.trim() || "gemini-3.1-flash-lite";
+
+// Feature switches also cover paths that previously hardcoded 2.5 Flash.
+export const PROSE_MODEL = process.env.PROSE_MODEL?.trim() || "gemini-3.8-flash";
+export const COAUTHOR_MODEL = process.env.COAUTHOR_MODEL?.trim() || "gemini-3.1-flash-lite";
+export const ANALYSIS_MODEL = process.env.ANALYSIS_MODEL?.trim() || "gemini-3.1-flash-lite";
+export const STORY_BIBLE_MODEL = process.env.STORY_BIBLE_MODEL?.trim() || "gemini-3.1-flash-lite";
+export const UTILITY_MODEL = process.env.UTILITY_MODEL?.trim() || "gemini-3.1-flash-lite";
+
+function thinkingConfig(model: string, budget?: number, level?: "low" | "medium" | "high") {
+  // A model override must not carry a legacy numeric budget into Gemini 3.
+  if (model.startsWith("gemini-3")) return { thinkingLevel: level ?? "low" };
+  if (budget !== undefined) return { thinkingBudget: budget };
+  return { thinkingBudget: model.includes("flash") ? 0 : 1024 };
+}
 
 // Module-level singleton — reused across warm Vercel invocations.
 let _auth: GoogleAuth | null = null;
@@ -74,6 +88,7 @@ async function getBearerToken(): Promise<string> {
  * bible embeddings in Supabase must be re-generated via embed-project.
  */
 export async function geminiEmbed(text: string): Promise<number[]> {
+  await beforeAiCall("text-embedding-005");
   const tok = await getBearerToken();
   const res = await fetch(`${EMBEDDING_VERTEX}/text-embedding-005:predict`, {
     method: "POST",
@@ -92,6 +107,7 @@ export async function geminiEmbed(text: string): Promise<number[]> {
   }
 
   const data = await res.json();
+  recordAiUsage("text-embedding-005");
   return data.predictions[0].embeddings.values as number[];
 }
 
@@ -100,7 +116,7 @@ export async function geminiEmbed(text: string): Promise<number[]> {
 // ---------------------------------------------------------------------------
 
 /**
- * Stream a Gemini response (gemini-2.5-flash) via Vertex AI.
+ * Stream a Gemini response using the configured coauthor model via Vertex AI.
  * Returns the raw SSE ReadableStream — pipe it directly to the client.
  */
 export async function geminiStream(
@@ -108,17 +124,19 @@ export async function geminiStream(
   systemPrompt?: string,
   maxTokens = 512
 ): Promise<ReadableStream<Uint8Array>> {
+  await beforeAiCall(COAUTHOR_MODEL);
   const tok = await getBearerToken();
 
   const body: Record<string, unknown> = {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { maxOutputTokens: maxTokens, temperature: 0.85 },
+    generationConfig: { maxOutputTokens: maxTokens, temperature: 0.85,
+      thinkingConfig: thinkingConfig(COAUTHOR_MODEL) },
   };
 
   body.system_instruction = { parts: [{ text: withFictionContext(systemPrompt) }] };
 
   const res = await fetch(
-    `${GENERATION_VERTEX}/gemini-2.5-flash:streamGenerateContent?alt=sse`,
+    `${GENERATION_VERTEX}/${COAUTHOR_MODEL}:streamGenerateContent?alt=sse`,
     {
       method: "POST",
       headers: {
@@ -145,13 +163,14 @@ export async function geminiGenerate(
   systemPrompt?: string,
   maxTokens = 2048,
   jsonMode = false,
-  model = "gemini-2.5-flash",
+  model = UTILITY_MODEL,
   thinkingBudget?: number,
   thinkingLevel?: "low" | "medium" | "high",
   signal?: AbortSignal,
   responseSchema?: Record<string, unknown>,
   temperature = 0.7
 ): Promise<string> {
+  await beforeAiCall(model);
   const tok = await getBearerToken();
 
   const generationConfig: Record<string, unknown> = {
@@ -159,18 +178,8 @@ export async function geminiGenerate(
     temperature,
   };
 
-  // Gemini 3 uses named thinking levels; Gemini 2.5 uses token budgets.
-  // Other callers retain their existing Flash and structured Pro defaults.
-  if (thinkingLevel !== undefined) {
-    generationConfig.thinkingConfig = { thinkingLevel };
-  } else if (thinkingBudget !== undefined) {
-    generationConfig.thinkingConfig = { thinkingBudget };
-  } else if (model.startsWith("gemini-3")) {
-    generationConfig.thinkingConfig = { thinkingLevel: "low" };
-  } else if (model.includes("flash")) {
-    generationConfig.thinkingConfig = { thinkingBudget: 0 };
-  } else if (jsonMode) {
-    generationConfig.thinkingConfig = { thinkingBudget: 1024 };
+  if (model.startsWith("gemini-3") || thinkingBudget !== undefined || model.includes("flash") || jsonMode) {
+    generationConfig.thinkingConfig = thinkingConfig(model, thinkingBudget, thinkingLevel);
   }
 
   if (jsonMode) {
@@ -201,8 +210,9 @@ export async function geminiGenerate(
   }
 
   const data = await res.json();
+  recordAiUsage(model, data.usageMetadata);
   const candidate = data.candidates?.[0];
-  if ((jsonMode || thinkingBudget !== undefined || thinkingLevel !== undefined) && candidate?.finishReason === "MAX_TOKENS") {
+  if (candidate?.finishReason === "MAX_TOKENS") {
     throw new Error("Generation reached its output limit before finishing");
   }
   const text = (candidate?.content?.parts ?? [])
@@ -224,17 +234,16 @@ export async function geminiChat(
   message: string,
   systemPrompt?: string,
   maxTokens = 600,
-  model = "gemini-2.5-flash"
+  model = COAUTHOR_MODEL
 ): Promise<string> {
+  await beforeAiCall(model);
   const tok = await getBearerToken();
 
   const generationConfig: Record<string, unknown> = {
     maxOutputTokens: maxTokens,
     temperature: 0.85,
   };
-  if (model.includes("flash")) {
-    generationConfig.thinkingConfig = { thinkingBudget: 0 };
-  }
+  generationConfig.thinkingConfig = thinkingConfig(model);
 
   // Map history to Gemini's role format (assistant → model).
   // Gemini requires the sequence to start with a user turn and strictly alternate.
@@ -282,7 +291,11 @@ export async function geminiChat(
   }
 
   const data = await res.json();
+  recordAiUsage(model, data.usageMetadata);
   const candidate = data.candidates?.[0];
+  if (candidate?.finishReason === "MAX_TOKENS") {
+    throw new Error("Generation reached its output limit before finishing");
+  }
   const text = (candidate?.content?.parts ?? [])
     .filter((part: { thought?: boolean; text?: string }) => !part.thought && typeof part.text === "string")
     .map((part: { text: string }) => part.text)

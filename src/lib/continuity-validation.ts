@@ -1,5 +1,5 @@
 /** A conservative adjudication pass, separate from conversational message writing. */
-import { geminiGenerate } from "./ai";
+import { geminiGenerate, ANALYSIS_MODEL } from "./ai";
 
 export interface ContinuityCandidate {
   id: string;
@@ -39,7 +39,7 @@ Apply these decisions IN ORDER:
 Short sentences can be sufficient evidence; do not demand long quotations. Do not require simultaneous events for chronology or knowledge conflicts: incompatible ordering and explicit lack of information are sufficient.
 Only valid findings get evidence. Never compose a message or give suggestions.`;
   try {
-    const raw = await generate(prompt, system, 3000, true, "gemini-2.5-flash", 1024);
+    const raw = await generate(prompt, system, 3000, true, ANALYSIS_MODEL, 1024);
     const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
     if (!Array.isArray(parsed.results)) return [];
     const known = new Set(candidates.map(c => c.id));

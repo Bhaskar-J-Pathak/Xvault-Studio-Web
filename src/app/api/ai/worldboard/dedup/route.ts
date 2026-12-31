@@ -1,3 +1,4 @@
+import { withAiRequest } from "@/lib/ai-request";
 /**
  * POST /api/ai/worldboard/dedup
  * Merge duplicate entities within a project using fuzzy name matching.
@@ -36,7 +37,7 @@ function namesMatch(a: string, b: string): boolean {
 
 // ── Route handler ─────────────────────────────────────────────────────────────
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const supabase = await createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -148,3 +149,5 @@ export async function POST(request: NextRequest) {
   console.log(`[dedup] project=${projectId} merged=${merged} deletedIds=${deletedIds.join(",")}`);
   return Response.json({ merged, deletedIds });
 }
+
+export const POST = withAiRequest(handlePOST);
